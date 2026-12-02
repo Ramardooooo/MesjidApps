@@ -104,6 +104,7 @@ ErrorDocument 503 /maintenance.php
     RewriteRule ^profil-admin$ admin/profil-admin.php [QSA,L]
     RewriteRule ^users-admin$ admin/users-admin.php [QSA,L]
     RewriteRule ^pesan-admin$ admin/pesan-admin.php [QSA,L]
+    RewriteRule ^visitors$ admin/visitors.php [QSA,L]
 
     # Shortcut Pintas Langsung dari Root ke Modul Auth
     RewriteRule ^login$ auth/login.php [QSA,L]
@@ -116,6 +117,18 @@ ErrorDocument 503 /maintenance.php
     # Shortcut Pintas Langsung dari Root ke Modul Donatur
     RewriteRule ^portal-donatur$ donatur/portal-donatur.php [QSA,L]
     RewriteRule ^kwitansi$ donatur/kwitansi.php [QSA,L]
+
+    # Slug-based URL untuk Program Donasi
+    # /donasi-online/nama-slug → home/donasi-online.php (slug di-pass via REQUEST_URI)
+    RewriteRule ^donasi-online/([a-z0-9\-]+)/?$ home/donasi-online.php [QSA,L]
+
+    # Slug-based URL untuk Detail Program
+    # /program/nama-slug → home/program-detail.php
+    RewriteRule ^program/([a-z0-9\-]+)/?$ home/program-detail.php [QSA,L]
+
+    # Slug-based URL untuk Detail Berita
+    # /berita/nama-slug → home/berita-detail.php
+    RewriteRule ^berita/([a-z0-9\-]+)/?$ home/berita-detail.php [QSA,L]
 
 
     
