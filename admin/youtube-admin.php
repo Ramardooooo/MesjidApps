@@ -152,13 +152,13 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                         </td>
                         <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
                             <div class="flex items-center justify-end gap-2">
-                                <a href="https://youtube.com/watch?v=<?= e($v['video_id']) ?>" target="_blank" class="p-1.5 rounded-lg text-red-600 hover:bg-red-50" title="Buka di YouTube">
+                                <a href="https://youtube.com/watch?v=<?= e($v['video_id']) ?>" target="_blank" class="p-2 rounded-lg text-red-600 hover:bg-red-50 border border-red-200/60" title="Buka di YouTube">
                                     <i class="fa-solid fa-play"></i>
                                 </a>
-                                <button type="button" data-video='<?= htmlspecialchars(json_encode($v, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>' onclick="editVideoSafe(this)" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50" title="Edit">
+                                <button type="button" data-video='<?= htmlspecialchars(json_encode($v, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>' onclick="editVideoSafe(this)" class="p-2 rounded-lg text-blue-600 hover:bg-blue-50 border border-blue-200/60" title="Edit">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
-                                <a href="youtube-admin?hapus=<?= $v['id'] ?>" data-hapus data-judul="Hapus Video" data-pesan="Video '<?= e($v['judul']) ?>' ini akan dihapus dari daftar gallery YouTube. Lanjutkan?" class="p-1.5 rounded-lg text-red-600 hover:bg-red-50" title="Hapus">
+                                <a href="youtube-admin?hapus=<?= $v['id'] ?>" data-hapus data-judul="Hapus Video" data-pesan="Video '<?= e($v['judul']) ?>' ini akan dihapus dari daftar gallery YouTube. Lanjutkan?" class="p-2 rounded-lg text-red-600 hover:bg-red-50 border border-red-200/60" title="Hapus">
                                     <i class="fa-solid fa-trash-can"></i>
                                 </a>
                             </div>
@@ -188,13 +188,13 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
             <div>
                 <label class="block font-bold text-warm-800 mb-1">Judul Video / Kajian <span class="text-red-500">*</span></label>
-                <input type="text" id="videoJudul" name="judul" required placeholder="Contoh: Kajian Tafsir Al-Qur'an..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-semibold focus:outline-none">
+                <input type="text" id="videoJudul" name="judul" maxlength="200" required placeholder="Contoh: Kajian Tafsir Al-Qur'an..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-semibold focus:outline-none">
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label class="block font-bold text-warm-800 mb-1">URL / Video ID YouTube <span class="text-red-500">*</span></label>
-                    <input type="text" id="videoUrl" name="url_youtube" required placeholder="https://youtube.com/watch?v=..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none">
+                    <input type="text" id="videoUrl" name="url_youtube" maxlength="255" required placeholder="https://youtube.com/watch?v=..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none">
                 </div>
                 <div>
                     <label class="block font-bold text-warm-800 mb-1">Kategori Konten</label>
@@ -209,7 +209,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
             <div>
                 <label class="block font-bold text-warm-800 mb-1">Deskripsi Ringkas</label>
-                <textarea id="videoDesk" name="deskripsi" rows="3" placeholder="Pemateri, tema kajian, dsb..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none"></textarea>
+                <textarea id="videoDesk" name="deskripsi" rows="3" maxlength="1000" placeholder="Pemateri, tema kajian, dsb..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none"></textarea>
             </div>
 
             <div class="p-3 bg-warm-50 rounded-xl border border-antique-200">

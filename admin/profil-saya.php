@@ -78,7 +78,7 @@ function upload_foto_profil($inputName = 'foto_profil')
         return false;
     }
 
-    $fileName = 'profile_' . time() . '_' . bin2hex(random_bytes(5)) . '.' . $extension;
+    $fileName = 'profile_' . bin2hex(random_bytes(16)) . '.' . $extension;
     $targetDir = __DIR__ . '/../uploads/profil';
 
     if (!is_dir($targetDir)) {
@@ -96,17 +96,19 @@ function upload_foto_profil($inputName = 'foto_profil')
 
 function hapus_foto_lama($avatar)
 {
-    if (empty($avatar)) {
+    if (empty($avatar) || strpos((string)$avatar, "\0") !== false) {
         return;
     }
 
-    if (strpos($avatar, 'uploads/profil/') !== 0) {
+    $avatar = str_replace('\\', '/', ltrim((string)$avatar, '/'));
+    if (strpos($avatar, '..') !== false || strpos($avatar, 'uploads/profil/') !== 0) {
         return;
     }
 
-    $filePath = __DIR__ . '/../' . $avatar;
+    $baseDir  = realpath(__DIR__ . '/../uploads/profil');
+    $filePath = realpath(__DIR__ . '/../' . $avatar);
 
-    if (is_file($filePath)) {
+    if ($baseDir && $filePath && strpos($filePath, $baseDir . DIRECTORY_SEPARATOR) === 0 && is_file($filePath)) {
         @unlink($filePath);
     }
 }
@@ -116,26 +118,48 @@ if (
     ($_POST['aksi'] ?? '') === 'update_profil'
 ) {
 
-    $nama = trim($_POST['nama_lengkap'] ?? '');
-    $email = trim($_POST['email'] ?? '');
-    $noHp = trim($_POST['no_hp'] ?? '');
-    $bio = trim($_POST['bio'] ?? '');
-    $jabatan = trim($_POST['jabatan'] ?? '');
-    $pass = $_POST['password_baru'] ?? '';
+    $nama = mb_substr(trim($_POST['nama_lengkap'] ?? ''), 0, 100);
+    $email = mb_substr(trim($_POST['email'] ?? ''), 0, 100);
+    $noHp = mb_substr(trim($_POST['no_hp'] ?? ''), 0, 25);
+    $bio = mb_substr(trim($_POST['bio'] ?? ''), 0, 1000);
+    $jabatan = mb_substr(trim($_POST['jabatan'] ?? ''), 0, 100);
+    $passLama = (string)($_POST['password_lama'] ?? '');
+    $pass = (string)($_POST['password_baru'] ?? '');
+    $passConfirm = (string)($_POST['password_confirm'] ?? '');
     $isPublic = isset($_POST['is_public_profile']) ? 1 : 0;
 
     $socialLinks = [
-        'whatsapp' => trim($_POST['social_whatsapp'] ?? ''),
-        'instagram' => trim($_POST['social_instagram'] ?? ''),
-        'facebook' => trim($_POST['social_facebook'] ?? ''),
-        'linkedin' => trim($_POST['social_linkedin'] ?? ''),
+        'whatsapp' => mb_substr(trim($_POST['social_whatsapp'] ?? ''), 0, 25),
+        'instagram' => mb_substr(trim($_POST['social_instagram'] ?? ''), 0, 100),
+        'facebook' => mb_substr(trim($_POST['social_facebook'] ?? ''), 0, 255),
+        'linkedin' => mb_substr(trim($_POST['social_linkedin'] ?? ''), 0, 255),
     ];
+
+    $wantsPassChange = ($passLama !== '' || $pass !== '' || $passConfirm !== '');
+    $passError = '';
+    if ($wantsPassChange) {
+        $stmtPwd = $pdo->prepare("SELECT password FROM users WHERE id = ? LIMIT 1");
+        $stmtPwd->execute([$user['id']]);
+        $currentHash = (string)($stmtPwd->fetchColumn() ?: '');
+
+        if ($passLama === '') {
+            $passError = 'Kata sandi lama wajib diisi untuk mengganti kata sandi.';
+        } elseif (!password_verify($passLama, $currentHash)) {
+            $passError = 'Kata sandi lama yang Anda masukkan salah.';
+        } elseif (strlen($pass) < 8 || strlen($pass) > 100) {
+            $passError = 'Kata sandi baru harus 8–100 karakter.';
+        } elseif ($pass === $passLama) {
+            $passError = 'Kata sandi baru tidak boleh sama dengan kata sandi lama.';
+        } elseif ($pass !== $passConfirm) {
+            $passError = 'Konfirmasi kata sandi baru tidak cocok.';
+        }
+    }
 
     if ($nama === '') {
         $pesan = 'Nama lengkap tidak boleh kosong.';
         $tipe = 'error';
-    } elseif ($pass !== '' && strlen($pass) < 6) {
-        $pesan = 'Kata sandi baru minimal 6 karakter.';
+    } elseif ($passError !== '') {
+        $pesan = $passError;
         $tipe = 'error';
     } else {
 
@@ -296,28 +320,28 @@ require_once __DIR__ . '/../layouts/sidebar.php';
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-sm font-semibold text-warm-800 mb-2">Nama Lengkap <span class="text-red-500">*</span></label>
-                    <input type="text" name="nama_lengkap" value="<?= e($userDb['nama_lengkap']) ?>" required class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 focus:border-transparent text-sm">
+                    <input type="text" name="nama_lengkap" maxlength="100" value="<?= e($userDb['nama_lengkap']) ?>" required class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 focus:border-transparent text-sm">
                 </div>
                 <div>
                     <label class="block text-sm font-semibold text-warm-800 mb-2">Jabatan/Posisi</label>
-                    <input type="text" name="jabatan" value="<?= e($userDb['jabatan'] ?? '') ?>" placeholder="Contoh: Ketua DKM" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 focus:border-transparent text-sm">
+                    <input type="text" name="jabatan" maxlength="100" value="<?= e($userDb['jabatan'] ?? '') ?>" placeholder="Contoh: Ketua DKM" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 focus:border-transparent text-sm">
                 </div>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-sm font-semibold text-warm-800 mb-2">Email</label>
-                    <input type="email" name="email" value="<?= e($userDb['email'] ?? '') ?>" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 focus:border-transparent text-sm">
+                    <input type="email" name="email" maxlength="100" value="<?= e($userDb['email'] ?? '') ?>" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 focus:border-transparent text-sm">
                 </div>
                 <div>
                     <label class="block text-sm font-semibold text-warm-800 mb-2">No. HP/WhatsApp</label>
-                    <input type="text" name="no_hp" value="<?= e($userDb['no_hp'] ?? '') ?>" placeholder="08xx" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 focus:border-transparent text-sm">
+                    <input type="text" name="no_hp" maxlength="25" value="<?= e($userDb['no_hp'] ?? '') ?>" placeholder="08xx" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 focus:border-transparent text-sm">
                 </div>
             </div>
 
             <div>
                 <label class="block text-sm font-semibold text-warm-800 mb-2">Bio/Deskripsi Singkat</label>
-                <textarea name="bio" rows="3" placeholder="Ceritakan sedikit tentang Anda dan kontribusi Anda di masjid..." class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 focus:border-transparent text-sm resize-none"><?= e($userDb['bio'] ?? '') ?></textarea>
+                <textarea name="bio" rows="3" maxlength="1000" placeholder="Ceritakan sedikit tentang Anda dan kontribusi Anda di masjid..." class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 focus:border-transparent text-sm resize-none"><?= e($userDb['bio'] ?? '') ?></textarea>
                 <p class="text-xs text-warm-600 mt-1">Bio akan ditampilkan pada profil publik jika diaktifkan</p>
             </div>
 
@@ -337,19 +361,19 @@ require_once __DIR__ . '/../layouts/sidebar.php';
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-sm font-semibold text-warm-800 mb-2"><i class="fa-brands fa-whatsapp text-green-600"></i> WhatsApp</label>
-                    <input type="text" name="social_whatsapp" value="<?= e($socialData['whatsapp'] ?? '') ?>" placeholder="08xx" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 text-sm">
+                    <input type="text" name="social_whatsapp" maxlength="25" value="<?= e($socialData['whatsapp'] ?? '') ?>" placeholder="08xx" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 text-sm">
                 </div>
                 <div>
                     <label class="block text-sm font-semibold text-warm-800 mb-2"><i class="fa-brands fa-instagram text-pink-600"></i> Instagram</label>
-                    <input type="text" name="social_instagram" value="<?= e($socialData['instagram'] ?? '') ?>" placeholder="@username" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 text-sm">
+                    <input type="text" name="social_instagram" maxlength="100" value="<?= e($socialData['instagram'] ?? '') ?>" placeholder="@username" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 text-sm">
                 </div>
                 <div>
                     <label class="block text-sm font-semibold text-warm-800 mb-2"><i class="fa-brands fa-facebook text-blue-600"></i> Facebook</label>
-                    <input type="text" name="social_facebook" value="<?= e($socialData['facebook'] ?? '') ?>" placeholder="URL profil" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 text-sm">
+                    <input type="text" name="social_facebook" maxlength="255" value="<?= e($socialData['facebook'] ?? '') ?>" placeholder="URL profil" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 text-sm">
                 </div>
                 <div>
                     <label class="block text-sm font-semibold text-warm-800 mb-2"><i class="fa-brands fa-linkedin text-blue-700"></i> LinkedIn</label>
-                    <input type="text" name="social_linkedin" value="<?= e($socialData['linkedin'] ?? '') ?>" placeholder="URL profil" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 text-sm">
+                    <input type="text" name="social_linkedin" maxlength="255" value="<?= e($socialData['linkedin'] ?? '') ?>" placeholder="URL profil" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 text-sm">
                 </div>
             </div>
 
@@ -360,11 +384,21 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                 </h3>
             </div>
 
-            <div>
-                <label class="block text-sm font-semibold text-warm-800 mb-2">Kata Sandi Baru (opsional)</label>
-                <input type="password" name="password_baru" placeholder="Kosongkan jika tidak ingin mengubah" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 text-sm">
-                <p class="text-xs text-warm-600 mt-1">Minimal 6 karakter</p>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-sm font-semibold text-warm-800 mb-2">Kata Sandi Lama</label>
+                    <input type="password" name="password_lama" maxlength="100" placeholder="Wajib jika ganti sandi" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 text-sm">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-warm-800 mb-2">Kata Sandi Baru</label>
+                    <input type="password" name="password_baru" maxlength="100" placeholder="Minimal 8 karakter" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 text-sm">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-warm-800 mb-2">Konfirmasi Sandi Baru</label>
+                    <input type="password" name="password_confirm" maxlength="100" placeholder="Ulangi sandi baru" class="w-full px-4 py-2.5 border border-warm-300 rounded-lg focus:ring-2 focus:ring-cypress-600 text-sm">
+                </div>
             </div>
+            <p class="text-xs text-warm-600 -mt-2">Kosongkan seluruh kolom kata sandi jika tidak ingin mengubah kata sandi. Minimal 8 karakter.</p>
 
             <div class="bg-antique-50 border border-antique-200 rounded-lg p-4">
                 <label class="flex items-start gap-3 cursor-pointer">

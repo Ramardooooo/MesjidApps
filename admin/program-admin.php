@@ -38,7 +38,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
         // Pastikan unique: cek DB, tambah -2, -3, dst jika sudah ada
         $slug = $baseSlug;
         $suffix = 2;
-        while ($pdo->query("SELECT COUNT(*) FROM program_donasi WHERE slug = " . $pdo->quote($slug))->fetchColumn() > 0) {
+        $stmtSlugChk = $pdo->prepare("SELECT COUNT(*) FROM program_donasi WHERE slug = ?");
+        while (true) {
+            $stmtSlugChk->execute([$slug]);
+            if ($stmtSlugChk->fetchColumn() == 0) break;
             $slug = $baseSlug . '-' . $suffix++;
         }
         $gambar = null;
@@ -339,18 +342,18 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                             </span>
                         </td>
                         <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
-                            <div class="flex items-center justify-end gap-1.5">
+                            <div class="flex items-center justify-end gap-2">
                                 <button type="button" onclick="bukaModalKabar(<?= $p['id'] ?>, '<?= e(addslashes($p['nama_program'])) ?>', <?= (float)$p['dana_terkumpul'] ?>, <?= (float)$p['total_disalurkan'] ?>)" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs border border-emerald-200/80 transition" title="Kelola Kabar & Milestone Penyaluran">
                                     <i class="fa-solid fa-bullhorn text-emerald-600"></i>
                                     <span>Kabar (<?= (int)$p['jumlah_update'] ?>)</span>
                                 </button>
-                                <a href="../program/<?= e($p['slug']) ?>" target="_blank" class="p-1.5 rounded-lg text-cypress-700 hover:bg-cypress-50" title="Pratinjau">
+                                <a href="../program/<?= e($p['slug']) ?>" target="_blank" class="p-2 rounded-lg text-cypress-700 hover:bg-cypress-50 border border-cypress-200/60" title="Pratinjau">
                                     <i class="fa-solid fa-arrow-up-right-from-square"></i>
                                 </a>
-                                <button type="button" data-program='<?= htmlspecialchars(json_encode($p, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>' onclick="editProgramSafe(this)" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50" title="Edit">
+                                <button type="button" data-program='<?= htmlspecialchars(json_encode($p, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>' onclick="editProgramSafe(this)" class="p-2 rounded-lg text-blue-600 hover:bg-blue-50 border border-blue-200/60" title="Edit">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
-                                <a href="program-admin?hapus=<?= $p['id'] ?>" data-hapus data-judul="Hapus Program" data-pesan="Program '<?= e($p['nama_program'] ?? '') ?>' beserta progres donasinya akan dihapus. Lanjutkan?" class="p-1.5 rounded-lg text-red-600 hover:bg-red-50" title="Hapus">
+                                <a href="program-admin?hapus=<?= $p['id'] ?>" data-hapus data-judul="Hapus Program" data-pesan="Program '<?= e($p['nama_program'] ?? '') ?>' beserta progres donasinya akan dihapus. Lanjutkan?" class="p-2 rounded-lg text-red-600 hover:bg-red-50 border border-red-200/60" title="Hapus">
                                     <i class="fa-solid fa-trash-can"></i>
                                 </a>
                             </div>
@@ -400,7 +403,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                 </div>
                 <div>
                     <label class="block font-bold text-warm-800 mb-1">Target Donasi (Rp)</label>
-                    <input type="text" id="progTarget" name="target_donasi" min="0" max="99999999" placeholder="0" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-bold focus:outline-none" oninput="this.value=this.value.replace(/\D/g,'').replace(/\B(?=(\d{3})+(?!\d))/g,'.')">
+                    <input type="text" id="progTarget" name="target_donasi" maxlength="18" min="0" max="99999999" placeholder="0" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-bold focus:outline-none" oninput="this.value=this.value.replace(/\D/g,'').replace(/\B(?=(\d{3})+(?!\d))/g,'.')">
                 </div>
             </div>
 
@@ -430,7 +433,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
             <div>
                 <label class="block font-bold text-warm-800 mb-1">Deskripsi Lengkap / Rincian Kebutuhan</label>
-                <textarea id="progLengkap" name="deskripsi_lengkap" rows="4" placeholder="Rincian lengkap pengadaan, tujuan program, dll..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none"></textarea>
+                <textarea id="progLengkap" name="deskripsi_lengkap" rows="4" maxlength="10000" placeholder="Rincian lengkap pengadaan, tujuan program, dll..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none"></textarea>
             </div>
 
             <div>
@@ -509,7 +512,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                                 Gunakan Sisa Kas
                             </button>
                         </div>
-                        <input type="text" id="kabarDana" name="dana_disalurkan" placeholder="0" class="w-full px-3 py-2 rounded-xl bg-white border border-antique-300 font-bold focus:outline-none focus:border-cypress-700" oninput="cekBatasPenyaluran(this)">
+                        <input type="text" id="kabarDana" name="dana_disalurkan" maxlength="18" placeholder="0" class="w-full px-3 py-2 rounded-xl bg-white border border-antique-300 font-bold focus:outline-none focus:border-cypress-700" oninput="cekBatasPenyaluran(this)">
                         <span id="kabarDanaHint" class="text-[10px] text-warm-800/60 mt-0.5 block">Maksimal pencairan: Rp 0 (sesuai kas donasi program).</span>
                         <div id="kabarDanaWarning" class="hidden text-[11px] text-red-600 font-bold mt-1 flex items-center gap-1.5">
                             <i class="fa-solid fa-triangle-exclamation"></i>

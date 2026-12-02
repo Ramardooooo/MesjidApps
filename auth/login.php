@@ -7,12 +7,9 @@ $redirect = trim($_GET['redirect'] ?? $_POST['redirect'] ?? '');
 
 // Jika sudah login arahkan sesuai role atau redirect
 if (isset($_SESSION['user'])) {
-    if (!empty($redirect)) {
-        $parsed = parse_url($redirect);
-        if (empty($parsed['host']) || $parsed['host'] === ($_SERVER['HTTP_HOST'] ?? '')) {
-            header('Location: ' . $redirect);
-            exit;
-        }
+    if (!empty($redirect) && is_safe_redirect($redirect)) {
+        header('Location: ' . $redirect);
+        exit;
     }
     if ($_SESSION['user']['role'] === 'donatur') {
         header('Location: ' . base_url() . '/donatur/portal-donatur');
@@ -31,8 +28,8 @@ if (isset($_GET['reset']) && $_GET['reset'] === 'success') {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $usernameOrEmail = trim($_POST['username'] ?? '');
-    $password        = $_POST['password'] ?? '';
+    $usernameOrEmail = mb_substr(trim($_POST['username'] ?? ''), 0, 100);
+    $password        = mb_substr((string)($_POST['password'] ?? ''), 0, 100);
     $turnstileToken  = $_POST['cf-turnstile-response'] ?? '';
 
     $isTurnstileValid = false;
@@ -90,12 +87,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'no_hp'    => $user['no_hp'] ?? '',
                 ];
 
-                if (!empty($redirect)) {
-                    $parsed = parse_url($redirect);
-                    if (empty($parsed['host']) || $parsed['host'] === ($_SERVER['HTTP_HOST'] ?? '')) {
-                        header('Location: ' . $redirect);
-                        exit;
-                    }
+                if (!empty($redirect) && is_safe_redirect($redirect)) {
+                    header('Location: ' . $redirect);
+                    exit;
                 }
 
                 if ($user['role'] === 'donatur') {
@@ -276,7 +270,7 @@ $tanggalMasehi = $namaHari . ', ' . date('j') . ' ' . $namaBulan . ' ' . date('Y
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
                                     </svg>
                                 </div>
-                                <input type="text" id="loginUsername" name="username" value="<?= e($_POST['username'] ?? '') ?>"
+                                <input type="text" id="loginUsername" name="username" maxlength="100" value="<?= e($_POST['username'] ?? '') ?>"
                                        class="w-full pl-11 pr-4 py-3 rounded-xl border border-warm-200 bg-warm-50/60 text-warm-900 placeholder-warm-800/40 text-sm focus:outline-none focus:bg-white focus:border-cypress-700 focus:ring-2 focus:ring-cypress-700/15 transition-luxury"
                                        placeholder="Ketik username / email Anda" required autofocus>
                             </div>
@@ -297,7 +291,7 @@ $tanggalMasehi = $namaHari . ', ' . date('j') . ' ' . $namaBulan . ' ' . date('Y
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
                                     </svg>
                                 </div>
-                                <input type="password" id="password" name="password"
+                                <input type="password" id="password" name="password" maxlength="100"
                                        class="w-full pl-11 pr-12 py-3 rounded-xl border border-warm-200 bg-warm-50/60 text-warm-900 placeholder-warm-800/40 text-sm focus:outline-none focus:bg-white focus:border-cypress-700 focus:ring-2 focus:ring-cypress-700/15 transition-luxury"
                                        placeholder="Masukkan kata sandi" required>
                                 <button type="button" id="togglePass" aria-label="Lihat kata sandi"

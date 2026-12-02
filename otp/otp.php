@@ -8,14 +8,13 @@ function generate_otp(string $email, string $purpose): string {
     $otp     = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
     // Hash OTP untuk disimpan di DB
     $hashed  = hash('sha256', $otp);
-    $expires = date('Y-m-d H:i:s', strtotime('+10 minutes'));
 
     // Hapus data lama agar satu email+purpose hanya punya satu data (tidak menumpuk)
     $pdo->prepare("DELETE FROM otp_codes WHERE email = ? AND purpose = ?")->execute([$email, $purpose]);
     
-    // Masukkan data baru
-    $pdo->prepare("INSERT INTO otp_codes (email, otp_code, purpose, expires_at, used) VALUES (?, ?, ?, ?, 0)")
-        ->execute([$email, $hashed, $purpose, $expires]);
+    // Masukkan data baru dengan waktu server DB (konsisten timezone)
+    $pdo->prepare("INSERT INTO otp_codes (email, otp_code, purpose, expires_at, used) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE), 0)")
+        ->execute([$email, $hashed, $purpose]);
 
     return $otp;
 }
@@ -25,23 +24,20 @@ function verify_otp(string $email, string $otp, string $purpose): bool {
     $email  = trim($email);
     $otp    = trim($otp);
     $purpose= trim($purpose);
-    $now    = date('Y-m-d H:i:s');
     
     // Hash input OTP untuk dibandingkan dengan hash di database
     $hashedInput = hash('sha256', $otp);
 
+    // Atomic UPDATE untuk mencegah race-condition reuse
     $stmt = $pdo->prepare(
-        "SELECT id FROM otp_codes
-         WHERE email = ? AND otp_code = ? AND purpose = ? AND used = 0 AND expires_at > ?
+        "UPDATE otp_codes
+         SET used = 1
+         WHERE email = ? AND otp_code = ? AND purpose = ? AND used = 0 AND expires_at > NOW()
          LIMIT 1"
     );
-    $stmt->execute([$email, $hashedInput, $purpose, $now]);
-    $row = $stmt->fetch();
-    
-    if (!$row) return false;
+    $stmt->execute([$email, $hashedInput, $purpose]);
 
-    $pdo->prepare("UPDATE otp_codes SET used = 1 WHERE id = ?")->execute([$row['id']]);
-    return true;
+    return $stmt->rowCount() === 1;
 }
 
 function send_otp_email(string $email, string $nama, string $otp, string $purpose): void {

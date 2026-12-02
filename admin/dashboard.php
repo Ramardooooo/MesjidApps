@@ -1,13 +1,9 @@
 <?php
 // dashboard.php - Dashboard Keuangan & Eksekutif Terpadu (Scope 22 & 23)
 require_once __DIR__ . '/../config/database.php';
-cek_login();
+cek_role(['admin', 'bendahara', 'content_admin']);
 
 $user = $_SESSION['user'];
-if ($user['role'] === 'donatur') {
-    header('Location: ' . base_url() . '/donatur/portal-donatur');
-    exit;
-}
 
 $profil = get_profil_masjid();
 

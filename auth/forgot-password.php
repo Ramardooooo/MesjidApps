@@ -8,10 +8,10 @@ $pesan = '';
 $tipe = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $email = trim($_POST['email'] ?? '');
+    $email = mb_substr(trim($_POST['email'] ?? ''), 0, 100);
 
-    if (empty($email)) {
-        $pesan = 'Mohon masukkan alamat email Anda.';
+    if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $pesan = 'Mohon masukkan alamat email yang valid.';
         $tipe = 'error';
     } else {
         $rate_key = 'otp_forgot_' . strtolower($email);
@@ -52,8 +52,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $tipe  = 'error';
                         }
                     } else {
-                        $pesan = 'Alamat email tidak ditemukan dalam pangkalan data kami.';
-                        $tipe = 'error';
+                        $pesan = 'Jika email tersebut terdaftar di sistem kami, kode OTP telah dikirimkan ke inbox Anda.';
+                        $tipe = 'success';
                     }
                 }
             } else {
@@ -75,8 +75,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $tipe  = 'error';
                     }
                 } else {
-                    $pesan = 'Alamat email tidak ditemukan dalam pangkalan data kami.';
-                    $tipe = 'error';
+                    $pesan = 'Jika email tersebut terdaftar di sistem kami, kode OTP telah dikirimkan ke inbox Anda.';
+                    $tipe = 'success';
                 }
             }
         }
@@ -224,7 +224,7 @@ $tanggalMasehi = $namaHari . ', ' . date('j') . ' ' . $namaBulan . ' ' . date('Y
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
                                     </svg>
                                 </div>
-                                <input type="email" id="email" name="email" value="<?= e($_POST['email'] ?? '') ?>" required
+                                <input type="email" id="email" name="email" maxlength="100" value="<?= e($_POST['email'] ?? '') ?>" required
                                        placeholder="nama@email.com" autofocus
                                        class="w-full pl-11 pr-4 py-3 rounded-xl border border-warm-200 bg-warm-50/60 text-warm-900 placeholder-warm-800/40 text-sm focus:outline-none focus:bg-white focus:border-cypress-700 focus:ring-2 focus:ring-cypress-700/15 transition-luxury">
                             </div>

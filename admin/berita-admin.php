@@ -31,7 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
     $tglPublik = $_POST['tanggal_publikasi'] ?? date('Y-m-d');
     $status    = $_POST['status'] ?? 'published';
     $ringkasan = mb_substr(trim($_POST['ringkasan'] ?? ''), 0, 300);
-    $isi       = trim($_POST['isi'] ?? '');
+    $isi       = sanitize_html(trim($_POST['isi'] ?? ''));
 
     if (empty($judul) || empty($isi)) {
         $pesan = 'Judul dan isi berita wajib diisi.';
@@ -73,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
     $tglPublik = $_POST['tanggal_publikasi'] ?? date('Y-m-d');
     $status    = $_POST['status'] ?? 'published';
     $ringkasan = mb_substr(trim($_POST['ringkasan'] ?? ''), 0, 300);
-    $isi       = trim($_POST['isi'] ?? '');
+    $isi       = sanitize_html(trim($_POST['isi'] ?? ''));
 
     if ($id <= 0) {
         $pesan = 'ID berita tidak valid.';
@@ -234,14 +234,14 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                         </td>
                         <td class="py-3.5 px-4 align-middle text-right whitespace-nowrap">
                             <div class="flex items-center justify-end gap-2">
-                                <a href="../berita/<?= e($b['slug'] ?? '') ?>" target="_blank" class="p-1.5 rounded-lg text-cypress-700 hover:bg-cypress-50 transition" title="Pratinjau">
-                                    <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+                                <a href="../berita/<?= e($b['slug'] ?? '') ?>" target="_blank" class="p-2 rounded-lg text-cypress-700 hover:bg-cypress-50 border border-cypress-200/60 transition" title="Pratinjau">
+                                    <i class="fa-solid fa-arrow-up-right-from-square"></i>
                                 </a>
-                                <button type="button" data-berita='<?= htmlspecialchars(json_encode($b, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>' onclick="bukaModalEditBeritaSafe(this)" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 transition" title="Edit">
-                                    <i class="fa-solid fa-pen-to-square text-xs"></i>
+                                <button type="button" data-berita='<?= htmlspecialchars(json_encode($b, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>' onclick="bukaModalEditBeritaSafe(this)" class="p-2 rounded-lg text-blue-600 hover:bg-blue-50 border border-blue-200/60 transition" title="Edit">
+                                    <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
-                                <a href="berita-admin?hapus=<?= $b['id'] ?>" data-hapus data-judul="Hapus Artikel" data-pesan="Artikel '<?= e($b['judul']) ?>' akan dihapus permanen dari daftar berita. Lanjutkan?" class="p-1.5 rounded-lg text-red-600 hover:bg-red-50 transition" title="Hapus">
-                                    <i class="fa-solid fa-trash-can text-xs"></i>
+                                <a href="berita-admin?hapus=<?= $b['id'] ?>" data-hapus data-judul="Hapus Artikel" data-pesan="Artikel '<?= e($b['judul']) ?>' akan dihapus permanen dari daftar berita. Lanjutkan?" class="p-2 rounded-lg text-red-600 hover:bg-red-50 border border-red-200/60 transition" title="Hapus">
+                                    <i class="fa-solid fa-trash-can"></i>
                                 </a>
                             </div>
                         </td>
@@ -309,7 +309,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
             <div>
                 <label class="block font-bold text-warm-800 mb-1">Isi Lengkap Berita (Mendukung HTML &amp; Paragraf) <span class="text-red-500">*</span></label>
-                <textarea id="beritaIsi" name="isi" rows="8" required placeholder="Tuliskan isi berita di sini..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-mono text-xs focus:outline-none"></textarea>
+                <textarea id="beritaIsi" name="isi" rows="8" maxlength="65000" required placeholder="Tuliskan isi berita di sini..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-mono text-xs focus:outline-none"></textarea>
             </div>
 
             <div>

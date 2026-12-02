@@ -81,6 +81,7 @@ require_once __DIR__ . '/../layouts/public_header.php';
 </div>
 
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
+    <?php require_once __DIR__ . '/../layouts/banner_slot.php'; render_banner_slot('banner_donasi'); ?>
     
     <!-- Filter Bar Periode Bulan & Tahun -->
     <div class="bg-white p-6 rounded-2xl border border-antique-300/40 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">

@@ -43,9 +43,9 @@ if (isset($_GET['toggle'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['aksi'] === 'tambah') {
     $judul    = mb_substr(trim($_POST['judul'] ?? ''), 0, 150);
     $subjudul = mb_substr(trim($_POST['subjudul'] ?? ''), 0, 255);
-    $link_url = trim($_POST['link_url'] ?? '');
+    $link_url = mb_substr(trim($_POST['link_url'] ?? ''), 0, 255);
     $tipeB    = $_POST['tipe'] ?? 'slider';
-    $urutan   = (int)($_POST['urutan'] ?? 1);
+    $urutan   = max(1, (int)($_POST['urutan'] ?? 1));
     $active   = isset($_POST['is_active']) ? 1 : 0;
 
     // Bersihkan link internal agar rapi dan pasti bekerja
@@ -55,8 +55,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
         $link_url = preg_replace('#\.php(\?|$)#i', '$1', $link_url);
     }
 
+    // Cek duplikasi urutan pada lokasi/tipe banner yang sama
+    $stmtUrutanChk = $pdo->prepare("SELECT COUNT(*) FROM banners WHERE tipe = ? AND urutan = ?");
+    $stmtUrutanChk->execute([$tipeB, $urutan]);
+
     if (empty($judul)) {
         $pesan = 'Judul banner wajib diisi.';
+        $tipe  = 'error';
+    } elseif ($stmtUrutanChk->fetchColumn() > 0) {
+        $pesan = "Urutan #{$urutan} sudah digunakan pada lokasi banner ini. Silakan pilih urutan lain.";
         $tipe  = 'error';
     } else {
         $gambar = '';
@@ -86,9 +93,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
     $id       = (int)($_POST['id'] ?? 0);
     $judul    = mb_substr(trim($_POST['judul'] ?? ''), 0, 150);
     $subjudul = mb_substr(trim($_POST['subjudul'] ?? ''), 0, 255);
-    $link_url = trim($_POST['link_url'] ?? '');
+    $link_url = mb_substr(trim($_POST['link_url'] ?? ''), 0, 255);
     $tipeB    = $_POST['tipe'] ?? 'slider';
-    $urutan   = (int)($_POST['urutan'] ?? 1);
+    $urutan   = max(1, (int)($_POST['urutan'] ?? 1));
     $active   = isset($_POST['is_active']) ? 1 : 0;
 
     // Bersihkan link internal agar rapi dan pasti bekerja
@@ -99,6 +106,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
     }
 
     if ($id > 0 && !empty($judul)) {
+        $stmtUrutanChk = $pdo->prepare("SELECT COUNT(*) FROM banners WHERE tipe = ? AND urutan = ? AND id != ?");
+        $stmtUrutanChk->execute([$tipeB, $urutan, $id]);
+        if ($stmtUrutanChk->fetchColumn() > 0) {
+            $pesan = "Urutan #{$urutan} sudah digunakan oleh banner lain pada lokasi ini. Silakan pilih urutan lain.";
+            $tipe  = 'error';
+        } else {
         try {
             $stmt = $pdo->prepare("UPDATE banners SET judul = ?, subjudul = ?, link_url = ?, tipe = ?, urutan = ?, is_active = ? WHERE id = ?");
             $stmt->execute([$judul, $subjudul, $link_url, $tipeB, $urutan, $active, $id]);
@@ -122,6 +135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
         } catch (Exception $e) {
             $pesan = 'Gagal memperbarui banner: ' . $e->getMessage();
             $tipe  = 'error';
+        }
         }
     }
 }
@@ -152,7 +166,7 @@ if (isset($_GET['hapus'])) {
 // Ambil data untuk referensi pilihan tautan otomatis
 $daftarProgram = [];
 try {
-    $daftarProgram = $pdo->query("SELECT id, nama_program, target_donasi, dana_terkumpul, deskripsi, gambar FROM program_donasi WHERE status = 'aktif' ORDER BY is_featured DESC, id DESC")->fetchAll();
+    $daftarProgram = $pdo->query("SELECT id, nama_program, slug, target_donasi, dana_terkumpul, deskripsi, gambar FROM program_donasi WHERE status = 'aktif' ORDER BY is_featured DESC, id DESC")->fetchAll();
 } catch (Exception $e) {}
 
 $daftarBerita = [];
@@ -160,8 +174,24 @@ try {
     $daftarBerita = $pdo->query("SELECT id, judul, ringkasan, slug, thumbnail FROM berita WHERE status = 'published' ORDER BY tanggal_publikasi DESC LIMIT 15")->fetchAll();
 } catch (Exception $e) {}
 
-$pag = paginate_data($pdo, "SELECT * FROM banners ORDER BY urutan ASC, id DESC", [], 10);
+$filterTipe = $_GET['tipe'] ?? '';
+$allowedTipeFilter = ['slider', 'banner_program', 'banner_kegiatan', 'banner_donasi'];
+if (in_array($filterTipe, $allowedTipeFilter, true)) {
+    $pag = paginate_data($pdo, "SELECT * FROM banners WHERE tipe = ? ORDER BY urutan ASC, id DESC", [$filterTipe], 10);
+} else {
+    $filterTipe = '';
+    $pag = paginate_data($pdo, "SELECT * FROM banners ORDER BY urutan ASC, id DESC", [], 10);
+}
 $banners = $pag['items'];
+
+// Peta urutan terpakai per tipe banner untuk validasi & auto-urutan di modal
+$usedUrutanMap = [];
+try {
+    $allUrutanRows = $pdo->query("SELECT id, tipe, urutan FROM banners")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($allUrutanRows as $ur) {
+        $usedUrutanMap[$ur['tipe']][] = ['id' => (int)$ur['id'], 'urutan' => (int)$ur['urutan']];
+    }
+} catch (Exception $e) {}
 
 // Peta program & berita untuk pembacaan nama tautan di tabel
 $programMap = [];
@@ -278,25 +308,30 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 <?php endif; ?>
 
 <div class="bg-white rounded-3xl border border-antique-300/50 shadow-sm overflow-hidden">
-    <div class="p-6 border-b border-antique-200 flex items-center justify-between">
+    <div class="p-6 border-b border-antique-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
             <h3 class="font-classic text-base font-bold text-warm-900">
-                Daftar Slider &amp; Banner
+                Daftar Slider &amp; Banner per Halaman
             </h3>
-            <p class="text-[11px] text-warm-800/60 mt-0.5">Semua banner aktif otomatis tampil bergantian pada slider beranda utama</p>
+            <p class="text-[11px] text-warm-800/60 mt-0.5">Banner tampil otomatis sesuai lokasi halamannya (Beranda, Program, Berita/Kajian, atau Donasi/Transparansi).</p>
         </div>
-        <span class="text-xs text-warm-800/60 font-semibold"><?= number_format($pag['total']) ?> Banner</span>
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+            <a href="banner-admin" class="px-3 py-1.5 rounded-xl transition <?= $filterTipe === '' ? 'bg-cypress-800 text-white shadow-xs' : 'bg-warm-50 text-warm-800 border border-antique-200 hover:bg-warm-100' ?>">Semua</a>
+            <a href="banner-admin?tipe=slider" class="px-3 py-1.5 rounded-xl transition <?= $filterTipe === 'slider' ? 'bg-cypress-800 text-white shadow-xs' : 'bg-warm-50 text-warm-800 border border-antique-200 hover:bg-warm-100' ?>">Beranda</a>
+            <a href="banner-admin?tipe=banner_program" class="px-3 py-1.5 rounded-xl transition <?= $filterTipe === 'banner_program' ? 'bg-cyan-700 text-white shadow-xs' : 'bg-warm-50 text-warm-800 border border-antique-200 hover:bg-warm-100' ?>">Program</a>
+            <a href="banner-admin?tipe=banner_kegiatan" class="px-3 py-1.5 rounded-xl transition <?= $filterTipe === 'banner_kegiatan' ? 'bg-amber-700 text-white shadow-xs' : 'bg-warm-50 text-warm-800 border border-antique-200 hover:bg-warm-100' ?>">Berita &amp; Kajian</a>
+            <a href="banner-admin?tipe=banner_donasi" class="px-3 py-1.5 rounded-xl transition <?= $filterTipe === 'banner_donasi' ? 'bg-emerald-700 text-white shadow-xs' : 'bg-warm-50 text-warm-800 border border-antique-200 hover:bg-warm-100' ?>">Donasi</a>
+            <span class="ml-2 text-xs text-warm-800/60 font-semibold"><?= number_format($pag['total']) ?> Banner</span>
+        </div>
     </div>
 
     <div class="overflow-x-auto -mx-5 px-5">
         <table class="w-full text-left text-xs min-w-[700px]">
             <thead>
                 <tr class="border-b border-antique-200 bg-warm-50/70 text-warm-800/70 uppercase text-[10px] font-bold">
-                    <th class="py-3 px-4 text-center">Urutan</th>
-                    <th class="py-3 px-4 text-center">Gambar</th>
-                    <th class="py-3 px-4">Judul &amp; Subjudul</th>
-                    <th class="py-3 px-4">Tipe Banner</th>
-                    <th class="py-3 px-4">Halaman Tujuan (Tautan)</th>
+                    <th class="py-3 px-4">Banner &amp; Urutan</th>
+                    <th class="py-3 px-4">Lokasi Tampil</th>
+                    <th class="py-3 px-4">Halaman Tujuan</th>
                     <th class="py-3 px-4 text-center">Status</th>
                     <th class="py-3 px-4 text-right">Aksi</th>
                 </tr>
@@ -304,7 +339,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
             <tbody class="divide-y divide-antique-100">
                 <?php if (empty($banners)): ?>
                     <tr>
-                        <td colspan="7" class="py-12 text-center text-warm-800/50 italic">
+                        <td colspan="5" class="py-12 text-center text-warm-800/50 italic">
                             Belum ada slider / banner yang tersimpan. Klik "Tambah Banner Baru" untuk membuat banner pertama.
                         </td>
                     </tr>
@@ -314,49 +349,60 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                     $hrefValid = app_url($b['link_url'] ?: 'donasi-online');
                 ?>
                     <tr class="hover:bg-warm-50/60 transition">
-                        <td class="py-3.5 px-4 text-center font-bold text-warm-900">
-                            #<?= $b['urutan'] ?>
-                        </td>
-                        <td class="py-3.5 px-4 text-center">
-                            <?php if (!empty($b['gambar'])): ?>
-                                <img src="<?= e(upload_url($b['gambar'])) ?>" alt="Banner" class="w-16 h-10 object-cover rounded-lg border border-antique-300/60 shadow-xs mx-auto">
-                            <?php else: ?>
-                                <div class="w-16 h-10 rounded-lg bg-warm-100 border border-antique-200 flex items-center justify-center text-warm-400 mx-auto text-xs">
-                                    <i class="fa-regular fa-image"></i>
-                                </div>
-                            <?php endif; ?>
-                        </td>
-                        <td class="py-3.5 px-4 align-top max-w-xs sm:max-w-sm">
-                            <strong class="text-sm font-bold text-warm-900 block"><?= e($b['judul']) ?></strong>
-                            <span class="text-[11px] text-warm-800/60 block mt-0.5"><?= e($b['subjudul']) ?></span>
-                        </td>
-                        <td class="py-3.5 px-4 align-top whitespace-nowrap">
-                            <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-warm-100 text-warm-800 uppercase tracking-wide">
-                                <?= str_replace('_', ' ', e($b['tipe'])) ?>
-                            </span>
-                        </td>
-                        <td class="py-3.5 px-4 align-top">
-                            <div class="flex flex-col gap-1">
-                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold <?= $targetInfo['badge'] ?> w-fit">
-                                    <i class="fa-solid <?= $targetInfo['icon'] ?> text-[10px]"></i>
-                                    <span><?= e($targetInfo['nama']) ?></span>
-                                </span>
-                                <div class="flex items-center gap-2 text-[10px] text-stone-500 font-mono">
-                                    <span><?= e($b['link_url'] ?: '(Beranda Utama)') ?></span>
-                                    <a href="<?= e($hrefValid) ?>" target="_blank" class="text-cypress-700 hover:text-cypress-900 underline flex items-center gap-0.5" title="Buka tautan ini di tab baru untuk verifikasi">
-                                        <span>Uji</span>
-                                        <i class="fa-solid fa-arrow-up-right-from-square text-[8px]"></i>
-                                    </a>
+                        <td class="py-3.5 px-4 align-middle max-w-sm">
+                            <div class="flex items-center gap-3">
+                                <?php if (!empty($b['gambar'])): ?>
+                                    <img src="<?= e(upload_url($b['gambar'])) ?>" alt="Banner" class="w-16 h-12 object-cover rounded-lg border border-antique-200 shrink-0">
+                                <?php else: ?>
+                                    <div class="w-16 h-12 rounded-lg bg-warm-100 border border-antique-200 flex items-center justify-center text-antique-400 shrink-0 text-lg">
+                                        <i class="fa-regular fa-image"></i>
+                                    </div>
+                                <?php endif; ?>
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="px-1.5 py-0.5 rounded bg-warm-100 border border-antique-200 text-[10px] font-bold text-warm-800 shrink-0">#<?= $b['urutan'] ?></span>
+                                        <strong class="text-sm font-bold text-warm-900 truncate"><?= e($b['judul']) ?></strong>
+                                    </div>
+                                    <?php if (!empty($b['subjudul'])): ?>
+                                        <span class="text-[11px] text-warm-800/60 block mt-0.5 line-clamp-1" title="<?= e($b['subjudul']) ?>"><?= e($b['subjudul']) ?></span>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </td>
-                        <td class="py-3.5 px-4 align-top text-center whitespace-nowrap">
-                            <a href="banner-admin?toggle=<?= $b['id'] ?>" title="Klik untuk beralih status aktif/nonaktif" class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[10px] font-bold uppercase transition <?= $b['is_active'] ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-300' : 'bg-stone-200 hover:bg-stone-300 text-stone-600 border border-stone-300' ?>">
+                        <td class="py-3.5 px-4 align-middle whitespace-nowrap">
+                            <?php
+                            $lokasiBadge = [
+                                'slider'          => ['Beranda Utama', 'bg-cypress-100 text-cypress-900 border-cypress-200', 'fa-house'],
+                                'banner_program'  => ['Halaman Program', 'bg-cyan-100 text-cyan-900 border-cyan-200', 'fa-handshake-angle'],
+                                'banner_kegiatan' => ['Berita & Kajian', 'bg-amber-100 text-amber-900 border-amber-200', 'fa-newspaper'],
+                                'banner_donasi'   => ['Donasi & Transparansi', 'bg-emerald-100 text-emerald-900 border-emerald-200', 'fa-hand-holding-heart'],
+                            ];
+                            $loc = $lokasiBadge[$b['tipe']] ?? [str_replace('_', ' ', $b['tipe']), 'bg-warm-100 text-warm-800 border-antique-200', 'fa-image'];
+                            ?>
+                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold border <?= $loc[1] ?>">
+                                <i class="fa-solid <?= $loc[2] ?>"></i>
+                                <span><?= e($loc[0]) ?></span>
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4 align-middle whitespace-nowrap">
+                            <div class="inline-flex items-center gap-2">
+                                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold <?= $targetInfo['badge'] ?>">
+                                    <i class="fa-solid <?= $targetInfo['icon'] ?> text-[10px]"></i>
+                                    <span><?= e($targetInfo['nama']) ?></span>
+                                </span>
+                                <a href="<?= e($hrefValid) ?>" target="_blank" class="text-[10px] text-cypress-700 hover:text-cypress-900 underline inline-flex items-center gap-0.5" title="Uji tautan: <?= e($b['link_url'] ?: '/') ?>">
+                                    <span>Uji</span>
+                                    <i class="fa-solid fa-arrow-up-right-from-square text-[8px]"></i>
+                                </a>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-4 align-middle text-center whitespace-nowrap">
+                            <a href="banner-admin?toggle=<?= $b['id'] ?>" title="Klik untuk beralih status aktif/nonaktif" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase transition <?= $b['is_active'] ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800 border border-emerald-300' : 'bg-stone-200 hover:bg-stone-300 text-stone-600 border border-stone-300' ?>">
                                 <span class="w-1.5 h-1.5 rounded-full <?= $b['is_active'] ? 'bg-emerald-600' : 'bg-stone-400' ?>"></span>
                                 <span><?= $b['is_active'] ? 'Aktif' : 'Nonaktif' ?></span>
                             </a>
                         </td>
-                        <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
+                        <td class="py-3.5 px-4 align-middle text-right whitespace-nowrap">
                             <div class="flex items-center justify-end gap-2">
                                 <button type="button" data-banner='<?= htmlspecialchars(json_encode($b, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>' onclick="editBannerSafe(this)" class="p-2 rounded-lg text-blue-600 hover:bg-blue-50 border border-blue-200/60" title="Edit Banner">
                                     <i class="fa-solid fa-pen-to-square"></i>
@@ -418,14 +464,16 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
                     <?php if (!empty($daftarProgram)): ?>
                         <optgroup label="🎯 Program Donasi Aktif (Otomatis dari Database)">
-                            <?php foreach ($daftarProgram as $prog): ?>
-                                <option value="program/<?= e($prog['slug']) ?>" 
+                            <?php foreach ($daftarProgram as $prog): 
+                                $progSlug = $prog['slug'] ?? '';
+                            ?>
+                                <option value="program/<?= e($progSlug) ?>" 
                                         data-tipe="program" 
                                         data-judul="<?= e($prog['nama_program']) ?>" 
-                                        data-sub="<?= e(mb_strimwidth(strip_tags($prog['deskripsi']), 0, 110, '...')) ?>">
+                                        data-sub="<?= e(mb_strimwidth(strip_tags($prog['deskripsi'] ?? ''), 0, 110, '...')) ?>">
                                     Detail: <?= e($prog['nama_program']) ?>
                                 </option>
-                                <option value="donasi-online/<?= e($prog['slug']) ?>" 
+                                <option value="donasi-online/<?= e($progSlug) ?>" 
                                         data-tipe="program" 
                                         data-judul="Infaq &amp; Donasi: <?= e($prog['nama_program']) ?>" 
                                         data-sub="Mari berkontribusi dalam program kebaikan ini untuk kemaslahatan bersama">
@@ -465,7 +513,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                 <div class="pt-2 border-t border-antique-200">
                     <label class="block font-bold text-warm-800 text-[11px] mb-1">Tautan / URL Bersih Tersimpan:</label>
                     <div class="flex items-center gap-2">
-                        <input type="text" id="bannerLink" name="link_url" placeholder="Contoh: donasi-online atau program-detail?id=1" class="flex-1 px-3 py-1.5 rounded-xl bg-white border border-antique-300 font-mono text-[11px] focus:outline-none focus:border-cypress-700">
+                        <input type="text" id="bannerLink" name="link_url" maxlength="255" placeholder="Contoh: donasi-online atau program-detail?id=1" class="flex-1 px-3 py-1.5 rounded-xl bg-white border border-antique-300 font-mono text-[11px] focus:outline-none focus:border-cypress-700">
                         <a id="btnTestLink" href="#" target="_blank" class="px-3 py-1.5 rounded-xl bg-warm-200 hover:bg-warm-300 text-warm-900 font-semibold text-[11px] whitespace-nowrap transition flex items-center gap-1" title="Uji tautan ini">
                             <span>Uji Link</span>
                             <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
@@ -495,17 +543,20 @@ require_once __DIR__ . '/../layouts/sidebar.php';
             <!-- 4. TIPE BANNER & URUTAN -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                    <label class="block font-bold text-warm-800 mb-1">Tipe Banner</label>
-                    <select id="bannerTipe" name="tipe" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none font-semibold">
-                        <option value="slider">Slider Hero Beranda</option>
-                        <option value="banner_kegiatan">Banner Kegiatan</option>
-                        <option value="banner_program">Banner Program Donasi</option>
-                        <option value="banner_donasi">Banner Promosi Infaq</option>
+                    <label class="block font-bold text-warm-800 mb-1">Lokasi / Tipe Banner</label>
+                    <select id="bannerTipe" name="tipe" onchange="onBannerTipeChange()" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none font-semibold">
+                        <option value="slider">Slider Hero Beranda Utama</option>
+                        <option value="banner_kegiatan">Banner Halaman Berita &amp; Kajian</option>
+                        <option value="banner_program">Banner Halaman Program Donasi</option>
+                        <option value="banner_donasi">Banner Halaman Donasi &amp; Transparansi</option>
                     </select>
                 </div>
                 <div>
                     <label class="block font-bold text-warm-800 mb-1">Urutan Tampil (1, 2, ...)</label>
-                    <input type="number" id="bannerUrutan" name="urutan" min="1" value="1" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-bold focus:outline-none text-warm-900">
+                    <input type="number" id="bannerUrutan" name="urutan" min="1" value="1" oninput="cekUrutanBanner()" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-bold focus:outline-none text-warm-900">
+                    <p id="urutanWarning" class="hidden text-[10px] text-red-600 font-bold mt-1">
+                        <i class="fa-solid fa-triangle-exclamation mr-0.5"></i> Urutan ini sudah digunakan pada lokasi ini!
+                    </p>
                 </div>
             </div>
 
@@ -535,7 +586,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
             <div class="flex items-center justify-end gap-2 pt-2 border-t border-antique-200">
                 <button type="button" onclick="tutupModalBanner()" class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold transition">Batal</button>
-                <button type="submit" class="px-5 py-2 rounded-xl bg-cypress-700 hover:bg-cypress-800 text-white font-bold shadow-xs transition">Simpan Banner</button>
+                <button type="submit" id="btnSimpanBanner" class="px-5 py-2 rounded-xl bg-cypress-700 hover:bg-cypress-800 text-white font-bold shadow-xs transition">Simpan Banner</button>
             </div>
         </form>
     </div>
@@ -543,6 +594,43 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
 <script>
 const baseUrlApp = '<?= rtrim(base_url(), '/') ?>';
+const usedUrutanMap = <?= json_encode($usedUrutanMap, JSON_UNESCAPED_UNICODE) ?>;
+
+function getNextUrutan(tipe) {
+    const list = usedUrutanMap[tipe] || [];
+    if (list.length === 0) return 1;
+    let maxVal = 0;
+    list.forEach(item => { if (item.urutan > maxVal) maxVal = item.urutan; });
+    return maxVal + 1;
+}
+
+function cekUrutanBanner() {
+    const tipe = document.getElementById('bannerTipe').value;
+    const urutan = parseInt(document.getElementById('bannerUrutan').value, 10) || 0;
+    const currentId = parseInt(document.getElementById('bannerId').value, 10) || 0;
+    const list = usedUrutanMap[tipe] || [];
+    const bentrok = list.some(item => item.urutan === urutan && item.id !== currentId);
+
+    const warn = document.getElementById('urutanWarning');
+    const btn  = document.getElementById('btnSimpanBanner');
+    if (bentrok) {
+        warn.classList.remove('hidden');
+        btn.disabled = true;
+        btn.classList.add('opacity-50', 'cursor-not-allowed');
+    } else {
+        warn.classList.add('hidden');
+        btn.disabled = false;
+        btn.classList.remove('opacity-50', 'cursor-not-allowed');
+    }
+}
+
+function onBannerTipeChange() {
+    if (document.getElementById('bannerAksi').value === 'tambah') {
+        const tipe = document.getElementById('bannerTipe').value;
+        document.getElementById('bannerUrutan').value = getNextUrutan(tipe);
+    }
+    cekUrutanBanner();
+}
 
 function updateTestLinkBtn(url) {
     const btn = document.getElementById('btnTestLink');
@@ -576,6 +664,21 @@ function onPilihHalamanChange(sel) {
         inputLink.value = val;
         updateTestLinkBtn(val);
         boxAuto.classList.remove('hidden');
+
+        // Otomatis sarankan tipe/lokasi banner sesuai halaman tujuan
+        const tipeSelect = document.getElementById('bannerTipe');
+        if (tipeSelect) {
+            if (val.indexOf('program') === 0 || val.indexOf('donasi-online/') === 0) {
+                tipeSelect.value = 'banner_program';
+            } else if (val.indexOf('berita') === 0 || val === 'kajian') {
+                tipeSelect.value = 'banner_kegiatan';
+            } else if (val === 'donasi-online' || val === 'transparansi') {
+                tipeSelect.value = 'banner_donasi';
+            } else if (val === '/' || val === 'index') {
+                tipeSelect.value = 'slider';
+            }
+            onBannerTipeChange();
+        }
     } else {
         boxAuto.classList.add('hidden');
     }
@@ -609,10 +712,13 @@ function bukaModalBanner() {
     document.getElementById('boxImagePreview').classList.add('hidden');
     document.getElementById('bannerFile').value = '';
     
-    // Default pilih Donasi Online
+    // Default pilih Donasi Online namun tipe default tetap Slider Beranda Utama
     const sel = document.getElementById('bannerPilihHalaman');
     sel.value = 'donasi-online';
     onPilihHalamanChange(sel);
+    document.getElementById('bannerTipe').value = 'slider';
+    document.getElementById('bannerUrutan').value = getNextUrutan('slider');
+    cekUrutanBanner();
 
     document.getElementById('modalBanner').classList.remove('hidden');
 }
@@ -632,6 +738,7 @@ function editBannerSafe(btn) {
         updateTestLinkBtn(linkClean);
 
         document.getElementById('bannerUrutan').value = b.urutan || 1;
+        cekUrutanBanner();
         document.getElementById('bannerActive').checked = (b.is_active == 1);
         document.getElementById('bannerFile').value = '';
 

@@ -22,7 +22,8 @@ try {
         ]
     );
 } catch (PDOException $e) {
-    die('Koneksi database gagal: ' . $e->getMessage());
+    error_log('[DB Connection Error] ' . $e->getMessage());
+    die('Terjadi gangguan koneksi ke server database. Silakan coba beberapa saat lagi.');
 }
 
 // Pastikan zona waktu PHP & MySQL konsisten agar OTP tidak dianggap kedaluwarsa

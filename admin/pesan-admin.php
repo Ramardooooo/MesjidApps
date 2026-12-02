@@ -141,7 +141,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
         <?php if ($filterStatus !== 'semua'): ?>
             <input type="hidden" name="status" value="<?= e($filterStatus) ?>">
         <?php endif; ?>
-        <input type="text" name="q" value="<?= e($search) ?>" placeholder="Cari nama, subjek, no HP..." class="px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 text-xs focus:outline-none w-full sm:w-60">
+        <input type="text" name="q" maxlength="100" value="<?= e($search) ?>" placeholder="Cari nama, subjek, no HP..." class="px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 text-xs focus:outline-none w-full sm:w-60">
         <button type="submit" class="px-3.5 py-2 rounded-xl bg-cypress-700 hover:bg-cypress-800 text-white font-bold text-xs transition shrink-0">
             <i class="fa-solid fa-magnifying-glass"></i>
         </button>
@@ -229,7 +229,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                                        data-hapus 
                                        data-judul="Hapus Pesan" 
                                        data-pesan="Pesan dari '<?= e($item['nama']) ?>' akan dihapus permanen. Lanjutkan?" 
-                                       class="p-1.5 rounded-lg text-red-600 hover:bg-red-50 transition" 
+                                       class="p-2 rounded-lg text-red-600 hover:bg-red-50 border border-red-200/60 transition" 
                                        title="Hapus Pesan">
                                         <i class="fa-solid fa-trash-can"></i>
                                     </a>

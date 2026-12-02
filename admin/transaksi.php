@@ -84,7 +84,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
     $keterangan   = mb_substr(trim($_POST['keterangan'] ?? ''), 0, 500);
     $is_published = isset($_POST['is_published']) ? 1 : 0;
 
-    if ($kategori_id <= 0) {
+    $tglValid = DateTime::createFromFormat('Y-m-d', $tanggal);
+    if (!$tglValid || $tglValid->format('Y-m-d') !== $tanggal || $tanggal > date('Y-m-d')) {
+        $pesan = 'Tanggal transaksi tidak valid atau tidak boleh melebihi hari ini.';
+        $tipe  = 'error';
+    } elseif ($kategori_id <= 0) {
         $pesan = 'Silakan pilih kategori transaksi.';
         $tipe  = 'error';
         } elseif ($nominal <= 0) {
@@ -117,23 +121,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
         }
         $noTrx = "{$prefix}-{$ym}-{$next}";
 
-        $stmt = $pdo->prepare("INSERT INTO transaksi_keuangan (
-            no_transaksi, tanggal_transaksi, jenis, kategori_id, program_id, akun_kas, 
-            nominal, keterangan, bukti_transaksi, user_id, metode_pembayaran, is_published
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare("INSERT INTO transaksi_keuangan (
+                no_transaksi, tanggal_transaksi, jenis, kategori_id, program_id, akun_kas, 
+                nominal, keterangan, bukti_transaksi, user_id, metode_pembayaran, is_published
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 
-        $stmt->execute([
-            $noTrx, $tanggal, $jenis, $kategori_id, $program_id, $akun_kas,
-            $nominal, $keterangan, $buktiPath, $user['id'], $metode, $is_published
-        ]);
+            $stmt->execute([
+                $noTrx, $tanggal, $jenis, $kategori_id, $program_id, $akun_kas,
+                $nominal, $keterangan, $buktiPath, $user['id'], $metode, $is_published
+            ]);
 
-        // Jika pemasukan dialokasikan ke program, perbarui nominal dana terkumpul program
-        if ($jenis === 'pemasukan' && $program_id) {
-            $pdo->prepare("UPDATE program_donasi SET dana_terkumpul = dana_terkumpul + ? WHERE id = ?")->execute([$nominal, $program_id]);
+            // Jika pemasukan dialokasikan ke program, perbarui nominal dana terkumpul program
+            if ($jenis === 'pemasukan' && $program_id) {
+                $pdo->prepare("UPDATE program_donasi SET dana_terkumpul = dana_terkumpul + ? WHERE id = ?")->execute([$nominal, $program_id]);
+            }
+
+            $pdo->commit();
+            $pesan = "Transaksi kas {$noTrx} berhasil dicatat!";
+            $tipe  = 'success';
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('[Transaksi Tambah Error] ' . $e->getMessage());
+            $pesan = 'Gagal mencatat transaksi kas. Silakan coba lagi.';
+            $tipe  = 'error';
         }
-
-        $pesan = "Transaksi kas {$noTrx} berhasil dicatat!";
-        $tipe  = 'success';
     }
 }
 
@@ -147,19 +160,29 @@ if (isset($_GET['hapus'])) {
     $dataTrx = $trx->fetch();
 
     if ($dataTrx) {
-        // Hapus file bukti transaksi jika ada
-        if (!empty($dataTrx['bukti_transaksi'])) {
-            hapus_file_upload($dataTrx['bukti_transaksi']);
-        }
-        
-        // Rollback nominal program jika pemasukan
-        if ($dataTrx['jenis'] === 'pemasukan' && $dataTrx['program_id']) {
-            $pdo->prepare("UPDATE program_donasi SET dana_terkumpul = GREATEST(0, dana_terkumpul - ?) WHERE id = ?")->execute([$dataTrx['nominal'], $dataTrx['program_id']]);
-        }
+        $pdo->beginTransaction();
+        try {
+            // Rollback nominal program jika pemasukan
+            if ($dataTrx['jenis'] === 'pemasukan' && $dataTrx['program_id']) {
+                $pdo->prepare("UPDATE program_donasi SET dana_terkumpul = GREATEST(0, dana_terkumpul - ?) WHERE id = ?")->execute([$dataTrx['nominal'], $dataTrx['program_id']]);
+            }
 
-        $pdo->prepare("DELETE FROM transaksi_keuangan WHERE id = ?")->execute([$idHapus]);
-        header('Location: transaksi?msg=deleted');
-        exit;
+            $pdo->prepare("DELETE FROM transaksi_keuangan WHERE id = ?")->execute([$idHapus]);
+            $pdo->commit();
+
+            // Hapus file bukti transaksi setelah transaksi DB sukses
+            if (!empty($dataTrx['bukti_transaksi'])) {
+                hapus_file_upload($dataTrx['bukti_transaksi']);
+            }
+
+            header('Location: transaksi?msg=deleted');
+            exit;
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('[Transaksi Hapus Error] ' . $e->getMessage());
+            $pesan = 'Gagal menghapus transaksi kas.';
+            $tipe  = 'error';
+        }
     }
 }
 
@@ -426,13 +449,13 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                                 </a>
                             </td>
                             <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
-                                <div class="flex items-center justify-end gap-1.5">
+                                <div class="flex items-center justify-end gap-2">
                                     <?php if (!empty($t['bukti_transaksi'])): ?>
-                                        <a href="<?= e(upload_url($t['bukti_transaksi'])) ?>" target="_blank" class="p-1.5 rounded-lg text-cypress-700 hover:bg-cypress-50" title="Lihat Bukti Nota">
+                                        <a href="<?= e(upload_url($t['bukti_transaksi'])) ?>" target="_blank" class="p-2 rounded-lg text-cypress-700 hover:bg-cypress-50 border border-cypress-200/60" title="Lihat Bukti Nota">
                                             <i class="fa-solid fa-file-invoice"></i>
                                         </a>
                                     <?php endif; ?>
-                                    <a href="transaksi?hapus=<?= $t['id'] ?>" data-hapus data-judul="Hapus Transaksi" data-pesan="Catatan transaksi '<?= e(mb_strimwidth($t['keterangan'], 0, 60, '...')) ?>' akan dihapus permanen dari buku kas. Lanjutkan?" class="p-1.5 rounded-lg text-red-600 hover:bg-red-50" title="Hapus Transaksi">
+                                    <a href="transaksi?hapus=<?= $t['id'] ?>" data-hapus data-judul="Hapus Transaksi" data-pesan="Catatan transaksi '<?= e(mb_strimwidth($t['keterangan'], 0, 60, '...')) ?>' akan dihapus permanen dari buku kas. Lanjutkan?" class="p-2 rounded-lg text-red-600 hover:bg-red-50 border border-red-200/60" title="Hapus Transaksi">
                                         <i class="fa-solid fa-trash-can"></i>
                                     </a>
                                 </div>
@@ -482,7 +505,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label class="block font-bold text-warm-800 mb-1">Nominal (Rp) <span class="text-red-500">*</span></label>
-                    <input type="text" name="nominal" min="1000" max="1000000000" required placeholder="Contoh: 500.000" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-bold text-sm focus:outline-none" oninput="this.value=this.value.replace(/\D/g,'').replace(/\B(?=(\d{3})+(?!\d))/g,'.')">
+                    <input type="text" name="nominal" maxlength="18" min="1000" max="1000000000" required placeholder="Contoh: 500.000" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-bold text-sm focus:outline-none" oninput="this.value=this.value.replace(/\D/g,'').replace(/\B(?=(\d{3})+(?!\d))/g,'.')">
                 </div>
                 <div>
                     <label class="block font-bold text-warm-800 mb-1">Metode Pembayaran</label>

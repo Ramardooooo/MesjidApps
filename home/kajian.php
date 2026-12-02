@@ -36,6 +36,7 @@ require_once __DIR__ . '/../layouts/public_header.php';
 </div>
 
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
+    <?php require_once __DIR__ . '/../layouts/banner_slot.php'; render_banner_slot('banner_kegiatan'); ?>
     
     <!-- Filter Kategori Video -->
     <div class="flex items-center gap-2 overflow-x-auto pb-2 text-xs font-semibold">

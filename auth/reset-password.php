@@ -7,9 +7,11 @@ $profil = get_profil_masjid();
 $pesan  = '';
 $tipe   = '';
 
-// Pastikan user sudah verifikasi OTP sebelumnya
-$email = $_SESSION['otp_verified_email'] ?? '';
-if (empty($email)) {
+// Pastikan user sudah verifikasi OTP sebelumnya dan belum kedaluwarsa (10 menit)
+$email      = $_SESSION['otp_verified_email'] ?? '';
+$verifiedAt = (int)($_SESSION['otp_verified_at'] ?? 0);
+if (empty($email) || ($verifiedAt > 0 && (time() - $verifiedAt) > 600)) {
+    unset($_SESSION['otp_verified_email'], $_SESSION['otp_verified_at']);
     header('Location: forgot-password');
     exit;
 }
@@ -37,8 +39,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $password = $_POST['password']         ?? '';
         $konfirm  = $_POST['password_confirm'] ?? '';
 
-        if (empty($password) || strlen($password) < 6) {
-            $pesan = 'Kata sandi baru minimal 6 karakter.';
+        if (empty($password) || strlen($password) < 8) {
+            $pesan = 'Kata sandi baru minimal 8 karakter.';
             $tipe  = 'error';
         } elseif ($password !== $konfirm) {
             $pesan = 'Konfirmasi kata sandi tidak cocok.';
@@ -50,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ->execute([$hash, $user['id']]);
 
             // Hapus session otorisasi
-            unset($_SESSION['otp_verified_email']);
+            unset($_SESSION['otp_verified_email'], $_SESSION['otp_verified_at']);
 
         header('Location: login?reset=success');
         exit;
@@ -197,8 +199,8 @@ $tanggalMasehi = $namaHari . ', ' . date('j') . ' ' . $namaBulan . ' ' . date('Y
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
                                     </svg>
                                 </div>
-                                <input type="password" id="password" name="password" required
-                                       placeholder="Minimal 6 karakter" autofocus
+                                <input type="password" id="password" name="password" maxlength="100" required
+                                       placeholder="Minimal 8 karakter" autofocus
                                        class="w-full pl-11 pr-12 py-3 rounded-xl border border-warm-200 bg-warm-50/60 text-warm-900 placeholder-warm-800/40 text-sm focus:outline-none focus:bg-white focus:border-cypress-700 focus:ring-2 focus:ring-cypress-700/15 transition-luxury">
                                 <button type="button" id="togglePass1"
                                         class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-warm-800/40 hover:text-warm-800/80 transition-luxury">
@@ -223,7 +225,7 @@ $tanggalMasehi = $namaHari . ', ' . date('j') . ' ' . $namaBulan . ' ' . date('Y
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
                                     </svg>
                                 </div>
-                                <input type="password" id="password_confirm" name="password_confirm" required
+                                <input type="password" id="password_confirm" name="password_confirm" maxlength="100" required
                                        placeholder="Ulangi kata sandi baru"
                                        class="w-full pl-11 pr-4 py-3 rounded-xl border border-warm-200 bg-warm-50/60 text-warm-900 placeholder-warm-800/40 text-sm focus:outline-none focus:bg-white focus:border-cypress-700 focus:ring-2 focus:ring-cypress-700/15 transition-luxury">
                             </div>

@@ -34,39 +34,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
     $tg     = mb_substr(trim($_POST['telegram'] ?? ''), 0, 255);
     $saldo  = (float)str_replace(['Rp', '.', ' ', ','], '', $_POST['saldo_awal_kas'] ?? '0');
 
-    // Cek column mana saja yang ada di database (MySQL)
+    // Cek column mana saja yang ada di database (MySQL) & terapkan whitelist ketat
     $cols = $pdo->query("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'profil_masjid' AND TABLE_SCHEMA = DATABASE()")->fetchAll();
     $colNames = array_column($cols, 'COLUMN_NAME');
-    
-    // Build dynamic UPDATE based on available columns
-    $setClause = [
-        'nama_masjid = ?', 'sebutan = ?', 'slogan = ?', 'sejarah = ?', 'visi = ?', 'misi = ?',
-        'alamat = ?', 'kota = ?', 'google_maps_embed = ?', 'whatsapp = ?', 'email = ?',
-        'instagram = ?', 'youtube = ?', 'facebook = ?', 'saldo_awal_kas = ?'
+
+    $allowedUpdates = [
+        'nama_masjid'       => $nama,
+        'sebutan'           => $sebut,
+        'slogan'            => $slogan,
+        'sejarah'           => $sejarah,
+        'visi'              => $visi,
+        'misi'              => $misi,
+        'alamat'            => $alamat,
+        'kota'              => $kota,
+        'google_maps_embed' => $maps,
+        'whatsapp'          => $wa,
+        'email'             => $email,
+        'instagram'         => $ig,
+        'youtube'           => $yt,
+        'facebook'          => $fb,
+        'tiktok'            => $tt,
+        'twitter'           => $tw,
+        'telegram'          => $tg,
     ];
-    $values = [
-        $nama, $sebut, $slogan, $sejarah, $visi, $misi,
-        $alamat, $kota, $maps, $wa, $email,
-        $ig, $yt, $fb, $saldo
-    ];
-    
-    // Tambah extra socmed columns jika ada
-    if (in_array('tiktok', $colNames)) {
-        $setClause[] = 'tiktok = ?';
-        $values[] = $tt;
-    }
-    if (in_array('twitter', $colNames)) {
-        $setClause[] = 'twitter = ?';
-        $values[] = $tw;
-    }
-    if (in_array('telegram', $colNames)) {
-        $setClause[] = 'telegram = ?';
-        $values[] = $tg;
+    // Hanya role admin yang diizinkan mengubah saldo_awal_kas
+    if (($user['role'] ?? '') === 'admin') {
+        $allowedUpdates['saldo_awal_kas'] = $saldo;
     }
 
-    $updateSql = "UPDATE profil_masjid SET " . implode(', ', $setClause) . " WHERE id = 1";
-    $stmt = $pdo->prepare($updateSql);
-    $stmt->execute($values);
+    $setClause = [];
+    $values    = [];
+    foreach ($allowedUpdates as $col => $val) {
+        if (in_array($col, $colNames, true)) {
+            $setClause[] = "`{$col}` = ?";
+            $values[]    = $val;
+        }
+    }
+
+    if (!empty($setClause)) {
+        $updateSql = "UPDATE profil_masjid SET " . implode(', ', $setClause) . " WHERE id = 1";
+        $stmt = $pdo->prepare($updateSql);
+        $stmt->execute($values);
+    }
 
     $pesan = "Profil masjid berhasil diperbarui!";
     $tipe  = 'success';
@@ -169,17 +178,17 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
         <div>
             <label class="block font-bold text-warm-800 mb-1">Sejarah Singkat Pendirian Masjid</label>
-            <textarea name="sejarah" rows="4" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none"><?= e($profil['sejarah']) ?></textarea>
+            <textarea name="sejarah" rows="4" maxlength="5000" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none"><?= e($profil['sejarah']) ?></textarea>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <label class="block font-bold text-warm-800 mb-1">Visi Masjid</label>
-                <textarea name="visi" rows="3" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none"><?= e($profil['visi']) ?></textarea>
+                <textarea name="visi" rows="3" maxlength="5000" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none"><?= e($profil['visi']) ?></textarea>
             </div>
             <div>
                 <label class="block font-bold text-warm-800 mb-1">Misi Masjid</label>
-                <textarea name="misi" rows="3" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none"><?= e($profil['misi']) ?></textarea>
+                <textarea name="misi" rows="3" maxlength="5000" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none"><?= e($profil['misi']) ?></textarea>
             </div>
         </div>
 
@@ -209,13 +218,13 @@ require_once __DIR__ . '/../layouts/sidebar.php';
             </div>
             <div>
                 <label class="block font-bold text-warm-800 mb-1">Saldo Awal Kas Master (Rp)</label>
-                <input type="text" name="saldo_awal_kas" value="<?= number_format((float)$profil['saldo_awal_kas'], 0, ',', '.') ?>" max="1000000000" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-bold focus:outline-none" oninput="this.value=this.value.replace(/\D/g,'').replace(/\B(?=(\d{3})+(?!\d))/g,'.')">
+                <input type="text" name="saldo_awal_kas" maxlength="18" value="<?= number_format((float)$profil['saldo_awal_kas'], 0, ',', '.') ?>" max="1000000000" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-bold focus:outline-none" oninput="this.value=this.value.replace(/\D/g,'').replace(/\B(?=(\d{3})+(?!\d))/g,'.')">
             </div>
         </div>
 
         <div>
             <label class="block font-bold text-warm-800 mb-1">URL Google Maps Embed</label>
-            <input type="text" name="google_maps_embed" value="<?= e($profil['google_maps_embed']) ?>" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-mono text-[11px] focus:outline-none">
+            <input type="text" name="google_maps_embed" maxlength="2000" value="<?= e($profil['google_maps_embed']) ?>" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-mono text-[11px] focus:outline-none">
         </div>
 
         <h3 class="font-classic text-base font-bold text-warm-900 border-b border-antique-200 pb-3 pt-4">

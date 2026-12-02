@@ -190,8 +190,11 @@ require_once __DIR__ . '/../layouts/public_header.php';
                         <textarea name="pesan" rows="5" maxlength="2000" required placeholder="Tuliskan pesan Anda secara lengkap..." class="w-full px-4 py-2.5 rounded-xl bg-warm-50 border border-antique-300 text-xs focus:ring-2 focus:ring-antique-500 focus:outline-none"></textarea>
                     </div>
 
-                    <!-- Cloudflare Turnstile Widget -->
-                    <div class="flex justify-center py-1">
+                    <!-- Cloudflare Turnstile Widget (Custom Container) -->
+                    <div class="my-3 p-3 rounded-2xl bg-warm-50/80 border border-antique-300/60 shadow-inner flex flex-col items-center justify-center gap-1.5">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-warm-800/60">
+                            Silahkan Captcha Dulu
+                        </span>
                         <div class="cf-turnstile scale-95" data-sitekey="<?= defined('TURNSTILE_SITE_KEY') ? TURNSTILE_SITE_KEY : '' ?>" data-action="kontak" data-theme="light"></div>
                     </div>
 

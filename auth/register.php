@@ -18,10 +18,10 @@ $pesan = '';
 $tipe  = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $nama     = trim($_POST['nama_lengkap'] ?? '');
-    $email    = trim($_POST['email'] ?? '');
-    $no_hp    = trim($_POST['no_hp'] ?? '');
-    $username = trim($_POST['username'] ?? '');
+    $nama     = mb_substr(trim($_POST['nama_lengkap'] ?? ''), 0, 100);
+    $email    = mb_substr(trim($_POST['email'] ?? ''), 0, 100);
+    $no_hp    = mb_substr(trim($_POST['no_hp'] ?? ''), 0, 25);
+    $username = mb_substr(trim($_POST['username'] ?? ''), 0, 50);
     $password = $_POST['password'] ?? '';
     $konfirm  = $_POST['password_confirm'] ?? '';
     $turnstileToken = $_POST['cf-turnstile-response'] ?? '';
@@ -53,11 +53,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (empty($nama) || empty($email) || empty($password)) {
         $pesan = 'Nama lengkap, email, dan kata sandi wajib diisi.';
         $tipe  = 'error';
+    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        $pesan = 'Format alamat email tidak valid.';
+        $tipe  = 'error';
     } elseif ($password !== $konfirm) {
         $pesan = 'Konfirmasi kata sandi tidak cocok.';
         $tipe  = 'error';
-    } elseif (strlen($password) < 6) {
-        $pesan = 'Kata sandi minimal 6 karakter demi keamanan.';
+    } elseif (strlen($password) < 8) {
+        $pesan = 'Kata sandi minimal 8 karakter demi keamanan.';
         $tipe  = 'error';
     } elseif (!preg_match('/^08[0-9]{8,11}$/', $no_hp)) {
         $pesan = 'Nomor WhatsApp harus diawali 08 dan minimal 10 digit (contoh: 081234567890).';
@@ -75,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             // Buat username jika kosong
             if (empty($username)) {
-                $username = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', explode('@', $email)[0])) . rand(10, 99);
+                $username = mb_substr(strtolower(preg_replace('/[^a-zA-Z0-9]/', '', explode('@', $email)[0])), 0, 45) . rand(10, 99);
             }
 
             // Cek apakah username, email, atau no_hp sudah terdaftar
@@ -287,7 +290,7 @@ $tanggalMasehi = $namaHari . ', ' . date('j') . ' ' . $namaBulan . ' ' . date('Y
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
                                     </svg>
                                 </div>
-                                <input type="text" id="nama_lengkap" name="nama_lengkap" value="<?= e($_POST['nama_lengkap'] ?? '') ?>" required placeholder="Contoh: H. Bambang Subagyo"
+                                <input type="text" id="nama_lengkap" name="nama_lengkap" maxlength="100" value="<?= e($_POST['nama_lengkap'] ?? '') ?>" required placeholder="Contoh: H. Bambang Subagyo"
                                        class="w-full pl-11 pr-4 py-3 rounded-xl border border-warm-200 bg-warm-50/60 text-warm-900 placeholder-warm-800/40 text-sm focus:outline-none focus:bg-white focus:border-cypress-700 focus:ring-2 focus:ring-cypress-700/15 transition-luxury" autofocus>
                             </div>
                         </div>
@@ -300,7 +303,7 @@ $tanggalMasehi = $namaHari . ', ' . date('j') . ' ' . $namaBulan . ' ' . date('Y
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
                                     </svg>
                                 </div>
-                                <input type="email" id="email" name="email" value="<?= e($_POST['email'] ?? '') ?>" required placeholder="nama@email.com"
+                                <input type="email" id="email" name="email" maxlength="100" value="<?= e($_POST['email'] ?? '') ?>" required placeholder="nama@email.com"
                                        class="w-full pl-11 pr-4 py-3 rounded-xl border border-warm-200 bg-warm-50/60 text-warm-900 placeholder-warm-800/40 text-sm focus:outline-none focus:bg-white focus:border-cypress-700 focus:ring-2 focus:ring-cypress-700/15 transition-luxury">
                             </div>
                         </div>
@@ -313,7 +316,7 @@ $tanggalMasehi = $namaHari . ', ' . date('j') . ' ' . $namaBulan . ' ' . date('Y
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"/>
                                     </svg>
                                 </div>
-                                <input type="text" id="no_hp" name="no_hp" value="<?= e($_POST['no_hp'] ?? '') ?>" placeholder="Contoh: 081234567890"
+                                <input type="text" id="no_hp" name="no_hp" maxlength="25" value="<?= e($_POST['no_hp'] ?? '') ?>" placeholder="Contoh: 081234567890"
                                        class="w-full pl-11 pr-4 py-3 rounded-xl border border-warm-200 bg-warm-50/60 text-warm-900 placeholder-warm-800/40 text-sm focus:outline-none focus:bg-white focus:border-cypress-700 focus:ring-2 focus:ring-cypress-700/15 transition-luxury">
                             </div>
                         </div>
@@ -321,12 +324,12 @@ $tanggalMasehi = $namaHari . ', ' . date('j') . ' ' . $namaBulan . ' ' . date('Y
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                                 <label for="password" class="block text-xs font-semibold uppercase tracking-wider text-warm-800/80 mb-2">Kata Sandi</label>
-                                <input type="password" id="password" name="password" required placeholder="Minimal 6 digit"
+                                <input type="password" id="password" name="password" maxlength="100" required placeholder="Minimal 8 karakter"
                                        class="w-full px-4 py-3 rounded-xl border border-warm-200 bg-warm-50/60 text-warm-900 placeholder-warm-800/40 text-sm focus:outline-none focus:bg-white focus:border-cypress-700 focus:ring-2 focus:ring-cypress-700/15 transition-luxury">
                             </div>
                             <div>
                                 <label for="password_confirm" class="block text-xs font-semibold uppercase tracking-wider text-warm-800/80 mb-2">Konfirmasi Sandi</label>
-                                <input type="password" id="password_confirm" name="password_confirm" required placeholder="Ulangi sandi"
+                                <input type="password" id="password_confirm" name="password_confirm" maxlength="100" required placeholder="Ulangi sandi"
                                        class="w-full px-4 py-3 rounded-xl border border-warm-200 bg-warm-50/60 text-warm-900 placeholder-warm-800/40 text-sm focus:outline-none focus:bg-white focus:border-cypress-700 focus:ring-2 focus:ring-cypress-700/15 transition-luxury">
                             </div>
                         </div>

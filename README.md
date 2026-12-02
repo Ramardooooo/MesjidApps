@@ -9,7 +9,7 @@
 [![Cloudflare Turnstile](https://img.shields.io/badge/Turnstile-Protected-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://www.cloudflare.com/products/turnstile/)
 [![Apache](https://img.shields.io/badge/Apache-2.4-D22128?style=flat-square&logo=apache&logoColor=white)](https://httpd.apache.org)
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)](#lisensi)
-[![Release](https://img.shields.io/badge/Release-v1.4.0-0e90f0?style=flat-square)](release.md)
+[![Release](https://img.shields.io/badge/Release-v1.2.0-0e90f0?style=flat-square)](release.md)
 
 ---
 

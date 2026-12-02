@@ -19,11 +19,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
     $noRek    = mb_substr(trim($_POST['nomor_rekening'] ?? ''), 0, 50);
     $atasNama = mb_substr(trim($_POST['atas_nama'] ?? ''), 0, 100);
     $kategori = mb_substr(trim($_POST['kategori_donasi'] ?? 'Kas Umum & Infaq'), 0, 100);
-    $urutan   = (int)($_POST['urutan'] ?? 1);
+    $urutan   = max(1, (int)($_POST['urutan'] ?? 1));
     $active   = isset($_POST['is_active']) ? 1 : 0;
+
+    $stmtUrutanChk = $pdo->prepare("SELECT COUNT(*) FROM rekening_donasi WHERE urutan = ?");
+    $stmtUrutanChk->execute([$urutan]);
 
     if (empty($bank) || empty($noRek) || empty($atasNama)) {
         $pesan = 'Nama bank, nomor rekening, dan atas nama wajib diisi.';
+        $tipe  = 'error';
+    } elseif ($stmtUrutanChk->fetchColumn() > 0) {
+        $pesan = "Urutan #{$urutan} sudah digunakan oleh rekening lain. Silakan pilih urutan lain.";
         $tipe  = 'error';
     } else {
         $stmt = $pdo->prepare("INSERT INTO rekening_donasi (nama_bank, nomor_rekening, atas_nama, kategori_donasi, urutan, is_active) VALUES (?, ?, ?, ?, ?, ?)");
@@ -41,15 +47,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
     $noRek    = mb_substr(trim($_POST['nomor_rekening'] ?? ''), 0, 50);
     $atasNama = mb_substr(trim($_POST['atas_nama'] ?? ''), 0, 100);
     $kategori = mb_substr(trim($_POST['kategori_donasi'] ?? 'Kas Umum & Infaq'), 0, 100);
-    $urutan   = (int)($_POST['urutan'] ?? 1);
+    $urutan   = max(1, (int)($_POST['urutan'] ?? 1));
     $active   = isset($_POST['is_active']) ? 1 : 0;
 
     if ($id > 0 && !empty($bank) && !empty($noRek)) {
-        $stmt = $pdo->prepare("UPDATE rekening_donasi SET nama_bank = ?, nomor_rekening = ?, atas_nama = ?, kategori_donasi = ?, urutan = ?, is_active = ? WHERE id = ?");
-        $stmt->execute([$bank, $noRek, $atasNama, $kategori, $urutan, $active, $id]);
+        $stmtUrutanChk = $pdo->prepare("SELECT COUNT(*) FROM rekening_donasi WHERE urutan = ? AND id != ?");
+        $stmtUrutanChk->execute([$urutan, $id]);
+        if ($stmtUrutanChk->fetchColumn() > 0) {
+            $pesan = "Urutan #{$urutan} sudah digunakan oleh rekening lain. Silakan pilih urutan lain.";
+            $tipe  = 'error';
+        } else {
+            $stmt = $pdo->prepare("UPDATE rekening_donasi SET nama_bank = ?, nomor_rekening = ?, atas_nama = ?, kategori_donasi = ?, urutan = ?, is_active = ? WHERE id = ?");
+            $stmt->execute([$bank, $noRek, $atasNama, $kategori, $urutan, $active, $id]);
 
-        $pesan = "Rekening {$bank} berhasil diperbarui!";
-        $tipe  = 'success';
+            $pesan = "Rekening {$bank} berhasil diperbarui!";
+            $tipe  = 'success';
+        }
     }
 }
 
@@ -63,6 +76,14 @@ if (isset($_GET['hapus'])) {
 
 $pag = paginate_data($pdo, "SELECT * FROM rekening_donasi ORDER BY urutan ASC, id ASC", [], 10);
 $rekening = $pag['items'];
+
+$usedUrutanRek = [];
+try {
+    $rowsUrutanRek = $pdo->query("SELECT id, urutan FROM rekening_donasi")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($rowsUrutanRek as $ur) {
+        $usedUrutanRek[] = ['id' => (int)$ur['id'], 'urutan' => (int)$ur['urutan']];
+    }
+} catch (Exception $e) {}
 
 $pageTitle    = 'Kelola Rekening Donasi · ' . $profil['nama_masjid'];
 $activeMenu   = 'rekening-admin';
@@ -143,10 +164,10 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                         </td>
                         <td class="py-3.5 px-4 text-right whitespace-nowrap">
                             <div class="flex items-center justify-end gap-2">
-                                <button type="button" data-rekening="<?= htmlspecialchars(json_encode($r, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>" onclick="editRekeningSafe(this)" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50" title="Edit">
+                                <button type="button" data-rekening="<?= htmlspecialchars(json_encode($r, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>" onclick="editRekeningSafe(this)" class="p-2 rounded-lg text-blue-600 hover:bg-blue-50 border border-blue-200/60" title="Edit">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
-                                <a href="rekening-admin?hapus=<?= $r['id'] ?>" data-hapus data-judul="Hapus Rekening" data-pesan="Rekening <?= e($r['nama_bank'] ?? '') ?> a.n. <?= e($r['atas_nama'] ?? '') ?> akan dihapus. Lanjutkan?" class="p-1.5 rounded-lg text-red-600 hover:bg-red-50" title="Hapus">
+                                <a href="rekening-admin?hapus=<?= $r['id'] ?>" data-hapus data-judul="Hapus Rekening" data-pesan="Rekening <?= e($r['nama_bank'] ?? '') ?> a.n. <?= e($r['atas_nama'] ?? '') ?> akan dihapus. Lanjutkan?" class="p-2 rounded-lg text-red-600 hover:bg-red-50 border border-red-200/60" title="Hapus">
                                     <i class="fa-solid fa-trash-can"></i>
                                 </a>
                             </div>
@@ -208,7 +229,10 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                 </div>
                 <div>
                     <label class="block font-bold text-warm-800 mb-1">Urutan Tampil</label>
-                    <input type="number" id="rekUrutan" name="urutan" min="1" value="1" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-bold focus:outline-none">
+                    <input type="number" id="rekUrutan" name="urutan" min="1" value="1" oninput="cekUrutanRekening()" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 font-bold focus:outline-none">
+                    <p id="rekUrutanWarning" class="hidden text-[10px] text-red-600 font-bold mt-1">
+                        <i class="fa-solid fa-triangle-exclamation mr-0.5"></i> Urutan ini sudah digunakan oleh rekening lain!
+                    </p>
                 </div>
             </div>
 
@@ -221,13 +245,40 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
             <div class="flex items-center justify-end gap-2 pt-2">
                 <button type="button" onclick="tutupModalRekening()" class="px-4 py-2 rounded-xl bg-stone-100 text-stone-700 font-semibold">Batal</button>
-                <button type="submit" class="px-5 py-2 rounded-xl bg-cypress-700 hover:bg-cypress-800 text-white font-bold shadow-xs">Simpan Rekening</button>
+                <button type="submit" id="btnSimpanRekening" class="px-5 py-2 rounded-xl bg-cypress-700 hover:bg-cypress-800 text-white font-bold shadow-xs">Simpan Rekening</button>
             </div>
         </form>
     </div>
 </div>
 
 <script>
+const usedUrutanRek = <?= json_encode($usedUrutanRek, JSON_UNESCAPED_UNICODE) ?>;
+
+function getNextUrutanRek() {
+    if (usedUrutanRek.length === 0) return 1;
+    let maxVal = 0;
+    usedUrutanRek.forEach(item => { if (item.urutan > maxVal) maxVal = item.urutan; });
+    return maxVal + 1;
+}
+
+function cekUrutanRekening() {
+    const urutan = parseInt(document.getElementById('rekUrutan').value, 10) || 0;
+    const currentId = parseInt(document.getElementById('rekId').value, 10) || 0;
+    const bentrok = usedUrutanRek.some(item => item.urutan === urutan && item.id !== currentId);
+
+    const warn = document.getElementById('rekUrutanWarning');
+    const btn  = document.getElementById('btnSimpanRekening');
+    if (bentrok) {
+        warn.classList.remove('hidden');
+        btn.disabled = true;
+        btn.classList.add('opacity-50', 'cursor-not-allowed');
+    } else {
+        warn.classList.add('hidden');
+        btn.disabled = false;
+        btn.classList.remove('opacity-50', 'cursor-not-allowed');
+    }
+}
+
 function bukaModalRekening() {
     document.getElementById('rekAksi').value = 'tambah';
     document.getElementById('rekId').value = '0';
@@ -236,8 +287,13 @@ function bukaModalRekening() {
     document.getElementById('rekNo').value = '';
     document.getElementById('rekNama').value = '';
     document.getElementById('rekKat').value = 'Kas Operasional & Infaq Umum';
-    document.getElementById('rekUrutan').value = '1';
+    document.getElementById('rekUrutan').value = getNextUrutanRek();
     document.getElementById('rekActive').checked = true;
+    updateRekBankCounter();
+    updateRekNoCounter();
+    updateRekNamaCounter();
+    updateRekKatCounter();
+    cekUrutanRekening();
     document.getElementById('modalRekening').classList.remove('hidden');
 }
 
@@ -253,6 +309,11 @@ function editRekeningSafe(btn) {
         document.getElementById('rekKat').value = r.kategori_donasi || '';
         document.getElementById('rekUrutan').value = r.urutan || 1;
         document.getElementById('rekActive').checked = (r.is_active == 1);
+        updateRekBankCounter();
+        updateRekNoCounter();
+        updateRekNamaCounter();
+        updateRekKatCounter();
+        cekUrutanRekening();
         document.getElementById('modalRekening').classList.remove('hidden');
     } catch (err) {
         console.error('Gagal memproses data rekening:', err);

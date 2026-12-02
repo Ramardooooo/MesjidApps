@@ -48,6 +48,7 @@ require_once __DIR__ . '/../layouts/public_header.php';
 </div>
 
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
+    <?php require_once __DIR__ . '/../layouts/banner_slot.php'; render_banner_slot('banner_kegiatan'); ?>
     
     <!-- Filter & Search Bar -->
     <div class="bg-white p-6 rounded-2xl border border-antique-300/40 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
@@ -69,7 +70,7 @@ require_once __DIR__ . '/../layouts/public_header.php';
 
         <form method="GET" action="berita" class="w-full md:w-72 flex items-center gap-2">
             <div class="relative w-full">
-                <input type="text" name="q" value="<?= e($search) ?>" placeholder="Cari artikel berita..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-warm-50 border border-antique-300 text-xs focus:ring-2 focus:ring-antique-500 focus:outline-none">
+                <input type="text" name="q" maxlength="100" value="<?= e($search) ?>" placeholder="Cari artikel berita..." class="w-full pl-9 pr-3 py-2 rounded-xl bg-warm-50 border border-antique-300 text-xs focus:ring-2 focus:ring-antique-500 focus:outline-none">
                 <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-stone-400 text-xs"></i>
             </div>
             <button type="submit" class="px-4 py-2 rounded-xl bg-cypress-700 hover:bg-cypress-800 text-white text-xs font-semibold">

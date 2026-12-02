@@ -184,11 +184,11 @@ require_once __DIR__ . '/../layouts/sidebar.php';
                         </td>
                         <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
                             <div class="flex items-center justify-end gap-2">
-                                <button type="button" data-user="<?= htmlspecialchars(json_encode($u, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>" onclick="editUserSafe(this)" class="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50" title="Edit">
+                                <button type="button" data-user="<?= htmlspecialchars(json_encode($u, JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>" onclick="editUserSafe(this)" class="p-2 rounded-lg text-blue-600 hover:bg-blue-50 border border-blue-200/60" title="Edit">
                                     <i class="fa-solid fa-pen-to-square"></i>
                                 </button>
                                 <?php if ($u['id'] !== $user['id']): ?>
-                                    <a href="users-admin?hapus=<?= $u['id'] ?>" data-hapus data-judul="Hapus Pengguna" data-pesan="Akses pengguna '<?= e($u['nama_lengkap'] ?? '') ?>' akan dinonaktifkan permanen. Lanjutkan?" class="p-1.5 rounded-lg text-red-600 hover:bg-red-50" title="Hapus">
+                                    <a href="users-admin?hapus=<?= $u['id'] ?>" data-hapus data-judul="Hapus Pengguna" data-pesan="Akses pengguna '<?= e($u['nama_lengkap'] ?? '') ?>' akan dinonaktifkan permanen. Lanjutkan?" class="p-2 rounded-lg text-red-600 hover:bg-red-50 border border-red-200/60" title="Hapus">
                                         <i class="fa-solid fa-trash-can"></i>
                                     </a>
                                 <?php endif; ?>
@@ -219,22 +219,22 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
             <div id="boxUsername">
                 <label class="block font-bold text-warm-800 mb-1">Username Login <span class="text-red-500">*</span></label>
-                <input type="text" id="inputUsername" name="username" required placeholder="Contoh: bendahara2" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none">
+                <input type="text" id="inputUsername" name="username" maxlength="50" required placeholder="Contoh: bendahara2" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none">
             </div>
 
             <div>
                 <label class="block font-bold text-warm-800 mb-1">Nama Lengkap &amp; Gelar <span class="text-red-500">*</span></label>
-                <input type="text" id="inputNama" name="nama_lengkap" required placeholder="Nama lengkap..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none">
+                <input type="text" id="inputNama" name="nama_lengkap" maxlength="100" required placeholder="Nama lengkap..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none">
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label class="block font-bold text-warm-800 mb-1">Alamat Email</label>
-                    <input type="email" id="inputEmail" name="email" placeholder="email@user.com" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none">
+                    <input type="email" id="inputEmail" name="email" maxlength="100" placeholder="email@user.com" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none">
                 </div>
                 <div>
                     <label class="block font-bold text-warm-800 mb-1">No. WhatsApp</label>
-                    <input type="text" id="inputHp" name="no_hp" placeholder="08..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none">
+                    <input type="text" id="inputHp" name="no_hp" maxlength="25" placeholder="08..." class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none">
                 </div>
             </div>
 
@@ -259,7 +259,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
 
             <div>
                 <label id="labelPassword" class="block font-bold text-warm-800 mb-1">Kata Sandi <span class="text-red-500">*</span></label>
-                <input type="password" id="inputPassword" name="password" placeholder="Minimal 6 karakter" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none">
+                <input type="password" id="inputPassword" name="password" maxlength="100" placeholder="Minimal 6 karakter" class="w-full px-3 py-2 rounded-xl bg-warm-50 border border-antique-300 focus:outline-none">
                 <span id="hintPassword" class="text-[10px] text-warm-800/60 hidden block mt-1">Kosongkan jika tidak ingin mengubah kata sandi.</span>
             </div>
 

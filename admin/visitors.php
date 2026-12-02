@@ -1,7 +1,7 @@
 <?php
 // admin/visitors.php - Halaman Log Pengunjung Terpadu (Lengkap dengan filter & pagination)
 require_once __DIR__ . '/../config/database.php';
-cek_login();
+cek_role(['admin']);
 
 $profil = get_profil_masjid();
 $activeMenu = 'visitors';
@@ -113,7 +113,7 @@ require_once __DIR__ . '/../layouts/sidebar.php';
     <!-- Filter -->
     <div class="bg-white rounded-2xl border border-antique-200 shadow-sm p-5 sm:p-7 mb-8 flex flex-wrap gap-3 items-center">
         <form method="GET" action="visitors" class="flex flex-wrap gap-3 items-center min-w-full sm:w-auto">
-            <input type="text" name="search" placeholder="Cari IP / Kota / Negara / Browser..." value="<?= e($search) ?>" class="px-3 py-2 rounded-lg border border-antique-300 bg-warm-50 text-[11px] focus:ring-1 focus:ring-cypress-500 outline-none min-w-[180px]">
+            <input type="text" name="search" maxlength="100" placeholder="Cari IP / Kota / Negara / Browser..." value="<?= e($search) ?>" class="px-3 py-2 rounded-lg border border-antique-300 bg-warm-50 text-[11px] focus:ring-1 focus:ring-cypress-500 outline-none min-w-[180px]">
 
             <select name="device" class="px-3 py-2 rounded-lg border border-antique-300 bg-warm-50 text-[11px] focus:ring-1 focus:ring-cypress-500 outline-none">
                 <option value="">Semua Device</option>

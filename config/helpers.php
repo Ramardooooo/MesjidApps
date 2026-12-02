@@ -55,10 +55,53 @@ function app_url($path = '') {
     return base_url() . '/' . $path;
 }
 
+function send_security_headers() {
+    if (!headers_sent()) {
+        header('X-Frame-Options: DENY');
+        header('X-Content-Type-Options: nosniff');
+        header('Referrer-Policy: strict-origin-when-cross-origin');
+        header("Content-Security-Policy: frame-ancestors 'none';");
+    }
+}
+
+function is_safe_redirect($url) {
+    $url = trim((string)$url);
+    if ($url === '' || preg_match('/[\r\n\0]/', $url)) {
+        return false;
+    }
+    // Tolak protocol-relative URL seperti //evil.com atau /\evil.com
+    if (preg_match('#^(//|/\\\\|\\\\)#', $url)) {
+        return false;
+    }
+    $parsed = parse_url($url);
+    if ($parsed === false) {
+        return false;
+    }
+    if (isset($parsed['scheme']) && !in_array(strtolower($parsed['scheme']), ['http', 'https'], true)) {
+        return false;
+    }
+    if (!empty($parsed['host'])) {
+        $currentHost = $_SERVER['HTTP_HOST'] ?? '';
+        if ($currentHost === '' || strcasecmp($parsed['host'], preg_replace('/:\d+$/', '', $currentHost)) !== 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function mulai_session() {
+    send_security_headers();
     if (session_status() === PHP_SESSION_NONE) {
         ini_set('session.gc_maxlifetime', 7200);
-        session_set_cookie_params(7200);
+        $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['SERVER_PORT'] ?? 80) == 443);
+        session_set_cookie_params([
+            'lifetime' => 7200,
+            'path'     => '/',
+            'domain'   => '',
+            'secure'   => $isHttps,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
         session_start();
     }
     
@@ -75,6 +118,14 @@ function mulai_session() {
         }
         
         $_SESSION['last_activity'] = time();
+
+        // Regenerasi session ID secara berkala setiap 15 menit untuk mencegah session fixation
+        if (!isset($_SESSION['last_regeneration'])) {
+            $_SESSION['last_regeneration'] = time();
+        } elseif ((time() - (int)$_SESSION['last_regeneration']) > 900) {
+            session_regenerate_id(true);
+            $_SESSION['last_regeneration'] = time();
+        }
     }
 }
 
@@ -110,32 +161,9 @@ function get_client_ip() {
         }
     }
 
-    // 2. HTTP_X_FORWARDED_FOR (Proxy / Load Balancer)
-    if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-        $ips = explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']);
-        foreach ($ips as $candidate) {
-            $candidate = trim($candidate);
-            if (filter_var($candidate, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-                return $candidate;
-            }
-        }
-        $first = trim($ips[0]);
-        if (filter_var($first, FILTER_VALIDATE_IP)) {
-            return $first;
-        }
-    }
-
-    // 3. HTTP_CLIENT_IP
-    if (!empty($_SERVER['HTTP_CLIENT_IP'])) {
-        $clientIp = trim($_SERVER['HTTP_CLIENT_IP']);
-        if (filter_var($clientIp, FILTER_VALIDATE_IP)) {
-            return $clientIp;
-        }
-    }
-
-    // 4. Default REMOTE_ADDR
-    $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-    return trim($ip);
+    // 2. Default REMOTE_ADDR (jangan percaya header X-Forwarded-For / Client-IP yang mudah di-spoof)
+    $ip = trim((string)($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'));
+    return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : '127.0.0.1';
 }
 
 // Verifikasi Cloudflare Turnstile CAPTCHA secara aman
@@ -175,14 +203,19 @@ function verify_turnstile($token, $action = '') {
 }
 
 function hapus_file_upload($path) {
-    if (empty($path)) return false;
-    
-    $fullPath = __DIR__ . '/../' . $path;
-    
-    if (file_exists($fullPath) && is_file($fullPath)) {
+    if (empty($path) || strpos((string)$path, "\0") !== false) return false;
+    $path = str_replace('\\', '/', ltrim((string)$path, '/'));
+    if (strpos($path, '..') !== false || strpos($path, 'uploads/') !== 0) {
+        return false;
+    }
+
+    $uploadsRoot = realpath(__DIR__ . '/../uploads');
+    $fullPath    = realpath(__DIR__ . '/../' . $path);
+
+    if ($uploadsRoot && $fullPath && strpos($fullPath, $uploadsRoot . DIRECTORY_SEPARATOR) === 0 && is_file($fullPath)) {
         return @unlink($fullPath);
     }
-    
+
     return false;
 }
 
@@ -313,6 +346,19 @@ function e($text) {
     return htmlspecialchars((string)($text ?? ''), ENT_QUOTES, 'UTF-8');
 }
 
+function sanitize_html($html) {
+    $html = (string)($html ?? '');
+    if ($html === '') return '';
+    // Hapus tag berbahaya beserta isinya terlebih dahulu
+    $html = preg_replace('#<(script|style|iframe|object|embed|svg|form)\b[^>]*>.*?</\1>#is', '', $html);
+    $allowed = '<p><br><b><strong><i><em><u><ul><ol><li><h1><h2><h3><h4><h5><h6><blockquote><a><hr>';
+    $html = strip_tags($html, $allowed);
+    // Hapus event handler on* (onclick, onerror, dll.) dan skema javascript:/data:
+    $html = preg_replace('/\s+on[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $html);
+    $html = preg_replace('/(href|src)\s*=\s*(["\'])\s*(?:javascript|vbscript|data):[^"\']*\2/i', '$1=$2#$2', $html);
+    return $html;
+}
+
 function validate_input($data, $type = 'string', $max_length = 255) {
     if ($type === 'email') {
         return filter_var(trim($data), FILTER_VALIDATE_EMAIL);
@@ -394,7 +440,7 @@ function upload_berkas($fileInput, $subfolder = 'bukti') {
     $allowed = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
     $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
 
-    if (!in_array($ext, $allowed)) {
+    if (!in_array($ext, $allowed, true)) {
         return false;
     }
 
@@ -403,14 +449,71 @@ function upload_berkas($fileInput, $subfolder = 'bukti') {
         return false;
     }
 
-    $fileName = time() . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+    // Validasi MIME type asli dari konten file
+    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+    $mime  = finfo_file($finfo, $file['tmp_name']);
+    finfo_close($finfo);
+
+    $allowedMimes = [
+        'jpg'  => 'image/jpeg',
+        'jpeg' => 'image/jpeg',
+        'png'  => 'image/png',
+        'webp' => 'image/webp',
+        'pdf'  => 'application/pdf',
+    ];
+    if (!isset($allowedMimes[$ext]) || $mime !== $allowedMimes[$ext]) {
+        return false;
+    }
+
+    // Sanitasi subfolder agar tidak terjadi path traversal
+    $subfolder = preg_replace('/[^a-z0-9_-]/i', '', (string)$subfolder) ?: 'bukti';
+    $fileName  = bin2hex(random_bytes(16)) . '.' . $ext;
     $targetDir = __DIR__ . '/../uploads/' . $subfolder;
     if (!is_dir($targetDir)) {
         @mkdir($targetDir, 0777, true);
     }
     $targetPath = $targetDir . '/' . $fileName;
 
-    if (move_uploaded_file($file['tmp_name'], $targetPath)) {
+    if ($ext === 'pdf') {
+        $fh = @fopen($file['tmp_name'], 'rb');
+        $header = $fh ? fread($fh, 5) : '';
+        if ($fh) fclose($fh);
+        if ($header !== '%PDF-') {
+            return false;
+        }
+        if (move_uploaded_file($file['tmp_name'], $targetPath)) {
+            return 'uploads/' . $subfolder . '/' . $fileName;
+        }
+        return false;
+    }
+
+    // Validasi magic bytes gambar
+    if (@getimagesize($file['tmp_name']) === false) {
+        return false;
+    }
+
+    // Re-encode gambar via GD jika tersedia untuk menghapus payload tersembunyi/EXIF
+    $reencoded = false;
+    if (function_exists('imagecreatefromjpeg') && function_exists('imagejpeg')) {
+        $img = null;
+        if (($ext === 'jpg' || $ext === 'jpeg')) {
+            $img = @imagecreatefromjpeg($file['tmp_name']);
+            if ($img) { $reencoded = @imagejpeg($img, $targetPath, 90); imagedestroy($img); }
+        } elseif ($ext === 'png' && function_exists('imagecreatefrompng')) {
+            $img = @imagecreatefrompng($file['tmp_name']);
+            if ($img) {
+                imagealphablending($img, false);
+                imagesavealpha($img, true);
+                $reencoded = @imagepng($img, $targetPath, 6);
+                imagedestroy($img);
+            }
+        } elseif ($ext === 'webp' && function_exists('imagecreatefromwebp') && function_exists('imagewebp')) {
+            $img = @imagecreatefromwebp($file['tmp_name']);
+            if ($img) { $reencoded = @imagewebp($img, $targetPath, 90); imagedestroy($img); }
+        }
+    }
+
+    if ($reencoded || move_uploaded_file($file['tmp_name'], $targetPath)) {
         return 'uploads/' . $subfolder . '/' . $fileName;
     }
 
@@ -429,11 +532,10 @@ function paginate_data($pdo, $sql, $params = [], $perHalaman = 10) {
     $totalHalaman = (int)ceil($total / $perHalaman);
     $totalHalaman = max(1, $totalHalaman);
 
-    $halaman = (int)($_GET['page'] ?? 1);
-    if ($halaman < 1) $halaman = 1;
+    $halaman = isset($_GET['page']) && is_scalar($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
     if ($halaman > $totalHalaman) $halaman = $totalHalaman;
 
-    $offset = ($halaman - 1) * $perHalaman;
+    $offset = max(0, ($halaman - 1) * $perHalaman);
     $stmt = $pdo->prepare($sql . " LIMIT ? OFFSET ?");
     $i = 1;
     foreach ($params as $param) {

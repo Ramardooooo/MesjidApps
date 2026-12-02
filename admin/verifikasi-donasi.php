@@ -27,7 +27,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
 
         // 1. Generate No Transaksi Kas
         $ym = date('Ym');
-        $lastTrx = $pdo->query("SELECT no_transaksi FROM transaksi_keuangan WHERE no_transaksi LIKE 'TRX-IN-{$ym}-%' ORDER BY id DESC LIMIT 1")->fetch();
+        $stmtLastTrx = $pdo->prepare("SELECT no_transaksi FROM transaksi_keuangan WHERE no_transaksi LIKE CONCAT('TRX-IN-', ?, '-%') ORDER BY id DESC LIMIT 1");
+        $stmtLastTrx->execute([$ym]);
+        $lastTrx = $stmtLastTrx->fetch();
         if ($lastTrx) {
             $num = (int)substr($lastTrx['no_transaksi'], -4);
             $next = str_pad($num + 1, 4, '0', STR_PAD_LEFT);
@@ -44,54 +46,67 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
 
         $keterangan = "Donasi online (" . $donasi['no_donasi'] . ") dari " . ($donasi['is_anonim'] ? 'Hamba Allah' : $donasi['nama_donatur']) . " untuk " . $donasi['nama_program'];
 
-        // Simpan ke Buku Kas Transaksi Keuangan (is_published = 1 untuk transparansi publik!)
-        $stmtTrx = $pdo->prepare("INSERT INTO transaksi_keuangan (
-            no_transaksi, tanggal_transaksi, jenis, kategori_id, program_id, akun_kas, 
-            nominal, keterangan, bukti_transaksi, user_id, metode_pembayaran, is_published
-        ) VALUES (?, ?, 'pemasukan', ?, ?, ?, ?, ?, ?, ?, ?, 1)");
+        $pdo->beginTransaction();
+        try {
+            // Simpan ke Buku Kas Transaksi Keuangan (is_published = 1 untuk transparansi publik!)
+            $stmtTrx = $pdo->prepare("INSERT INTO transaksi_keuangan (
+                no_transaksi, tanggal_transaksi, jenis, kategori_id, program_id, akun_kas, 
+                nominal, keterangan, bukti_transaksi, user_id, metode_pembayaran, is_published
+            ) VALUES (?, ?, 'pemasukan', ?, ?, ?, ?, ?, ?, ?, ?, 1)");
 
-        $stmtTrx->execute([
-            $noTrx, $tanggal, $kategoriId, $donasi['program_id'], $akunKas,
-            $nominal, $keterangan, $donasi['bukti_pembayaran'], $user['id'], $donasi['metode_pembayaran']
-        ]);
-        $newTrxId = $pdo->lastInsertId();
-
-        // 2. Tambah dana terkumpul pada Program Terkait
-        $pdo->prepare("UPDATE program_donasi SET dana_terkumpul = dana_terkumpul + ? WHERE id = ?")->execute([$nominal, $donasi['program_id']]);
-
-        // 3. Perbarui Status Donasi Online
-        $stmtUpdate = $pdo->prepare("UPDATE donasi_online SET status = 'diverifikasi', verified_by = ?, verified_at = NOW(), transaksi_id = ? WHERE id = ?");
-        $stmtUpdate->execute([$user['id'], $newTrxId, $idDonasi]);
-
-        // 4. Kirim Notifikasi ke Akun Donatur (jika terdaftar)
-        if (!empty($donasi['user_id'])) {
-            $stmtNotif = $pdo->prepare("INSERT INTO notifikasi (user_id, judul, pesan, tipe, link) VALUES (?, ?, ?, 'donasi', ?)");
-            $stmtNotif->execute([
-                $donasi['user_id'],
-                'Donasi #' . $donasi['no_donasi'] . ' Terverifikasi!',
-                'Alhamdulillah, donasi Anda sebesar ' . format_rupiah($nominal) . ' telah diverifikasi bendahara dan dicatat pada buku kas masjid.',
-                '../donatur/kwitansi?token=' . $donasi['kwitansi_token']
+            $stmtTrx->execute([
+                $noTrx, $tanggal, $kategoriId, $donasi['program_id'], $akunKas,
+                $nominal, $keterangan, $donasi['bukti_pembayaran'], $user['id'], $donasi['metode_pembayaran']
             ]);
-        }
-        
-        // 5. Kirim Email Notification
-        if (!empty($donasi['email'])) {
-            require_once __DIR__ . '/../otp/send_donasi_notification.php';
-            $namaDisplay = $donasi['is_anonim'] ? 'Hamba Allah' : $donasi['nama_donatur'];
-            kirim_notif_donasi(
-                $donasi['email'], 
-                $namaDisplay, 
-                'diverifikasi', 
-                $donasi['no_donasi'], 
-                format_rupiah($nominal),
-                $donasi['nama_program']
-            );
-            
-            $pdo->prepare("UPDATE donasi_online SET notif_email_sent = 1, notif_email_at = NOW() WHERE id = ?")->execute([$idDonasi]);
-        }
+            $newTrxId = $pdo->lastInsertId();
 
-        $pesan = "Alhamdulillah! Donasi #{$donasi['no_donasi']} berhasil diverifikasi dan otomatis dibukukan ke Kas Masuk ({$noTrx}).";
-        $tipe  = 'success';
+            // 2. Tambah dana terkumpul pada Program Terkait
+            $pdo->prepare("UPDATE program_donasi SET dana_terkumpul = dana_terkumpul + ? WHERE id = ?")->execute([$nominal, $donasi['program_id']]);
+
+            // 3. Perbarui Status Donasi Online (pastikan masih pending agar tidak double-verify)
+            $stmtUpdate = $pdo->prepare("UPDATE donasi_online SET status = 'diverifikasi', verified_by = ?, verified_at = NOW(), transaksi_id = ? WHERE id = ? AND status = 'pending'");
+            $stmtUpdate->execute([$user['id'], $newTrxId, $idDonasi]);
+            if ($stmtUpdate->rowCount() !== 1) {
+                throw new RuntimeException('Donasi sudah diproses sebelumnya.');
+            }
+
+            // 4. Kirim Notifikasi ke Akun Donatur (jika terdaftar)
+            if (!empty($donasi['user_id'])) {
+                $stmtNotif = $pdo->prepare("INSERT INTO notifikasi (user_id, judul, pesan, tipe, link) VALUES (?, ?, ?, 'donasi', ?)");
+                $stmtNotif->execute([
+                    $donasi['user_id'],
+                    'Donasi #' . $donasi['no_donasi'] . ' Terverifikasi!',
+                    'Alhamdulillah, donasi Anda sebesar ' . format_rupiah($nominal) . ' telah diverifikasi bendahara dan dicatat pada buku kas masjid.',
+                    '../donatur/kwitansi?token=' . $donasi['kwitansi_token']
+                ]);
+            }
+
+            $pdo->commit();
+
+            // 5. Kirim Email Notification (setelah commit agar lock DB tidak tertahan)
+            if (!empty($donasi['email'])) {
+                require_once __DIR__ . '/../otp/send_donasi_notification.php';
+                $namaDisplay = $donasi['is_anonim'] ? 'Hamba Allah' : $donasi['nama_donatur'];
+                kirim_notif_donasi(
+                    $donasi['email'], 
+                    $namaDisplay, 
+                    'diverifikasi', 
+                    $donasi['no_donasi'], 
+                    format_rupiah($nominal),
+                    $donasi['nama_program']
+                );
+                
+                $pdo->prepare("UPDATE donasi_online SET notif_email_sent = 1, notif_email_at = NOW() WHERE id = ?")->execute([$idDonasi]);
+            }
+
+            $pesan = "Alhamdulillah! Donasi #{$donasi['no_donasi']} berhasil diverifikasi dan otomatis dibukukan ke Kas Masuk ({$noTrx}).";
+            $tipe  = 'success';
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('[Verifikasi Donasi Error] ' . $e->getMessage());
+            $pesan = 'Gagal memverifikasi donasi. Silakan coba lagi.';
+            $tipe  = 'error';
+        }
     } else {
         $pesan = "Data donasi tidak ditemukan atau sudah diproses.";
         $tipe  = 'error';
@@ -110,38 +125,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && $_POST['ak
     $donasi = $stmt->fetch();
 
     if ($donasi) {
-        $stmtUpdate = $pdo->prepare("UPDATE donasi_online SET status = 'ditolak', catatan_admin = ?, verified_by = ?, verified_at = NOW() WHERE id = ?");
-        $stmtUpdate->execute([$alasan, $user['id'], $idDonasi]);
+        $pdo->beginTransaction();
+        try {
+            $stmtUpdate = $pdo->prepare("UPDATE donasi_online SET status = 'ditolak', catatan_admin = ?, verified_by = ?, verified_at = NOW() WHERE id = ? AND status = 'pending'");
+            $stmtUpdate->execute([$alasan, $user['id'], $idDonasi]);
+            if ($stmtUpdate->rowCount() !== 1) {
+                throw new RuntimeException('Donasi sudah diproses sebelumnya.');
+            }
 
-        if (!empty($donasi['user_id'])) {
-            $stmtNotif = $pdo->prepare("INSERT INTO notifikasi (user_id, judul, pesan, tipe, link) VALUES (?, ?, ?, 'sistem', ?)");
-            $stmtNotif->execute([
-                $donasi['user_id'],
-                'Donasi #' . $donasi['no_donasi'] . ' Ditolak',
-                'Mohon maaf, donasi Anda tidak dapat diverifikasi: ' . $alasan,
-                '../donatur/kwitansi?token=' . $donasi['kwitansi_token']
-            ]);
-        }
-        
-        // Kirim Email Rejection
-        if (!empty($donasi['email'])) {
-            require_once __DIR__ . '/../otp/send_donasi_notification.php';
-            $namaDisplay = $donasi['is_anonim'] ? 'Hamba Allah' : $donasi['nama_donatur'];
-            kirim_notif_donasi(
-                $donasi['email'], 
-                $namaDisplay, 
-                'ditolak', 
-                $donasi['no_donasi'], 
-                '',
-                '',
-                $alasan
-            );
-            
-            $pdo->prepare("UPDATE donasi_online SET notif_email_sent = 1, notif_email_at = NOW() WHERE id = ?")->execute([$idDonasi]);
-        }
+            if (!empty($donasi['user_id'])) {
+                $stmtNotif = $pdo->prepare("INSERT INTO notifikasi (user_id, judul, pesan, tipe, link) VALUES (?, ?, ?, 'sistem', ?)");
+                $stmtNotif->execute([
+                    $donasi['user_id'],
+                    'Donasi #' . $donasi['no_donasi'] . ' Ditolak',
+                    'Mohon maaf, donasi Anda tidak dapat diverifikasi: ' . $alasan,
+                    '../donatur/kwitansi?token=' . $donasi['kwitansi_token']
+                ]);
+            }
 
-        $pesan = "Donasi #{$donasi['no_donasi']} telah ditolak.";
-        $tipe  = 'success';
+            $pdo->commit();
+
+            // Kirim Email Rejection
+            if (!empty($donasi['email'])) {
+                require_once __DIR__ . '/../otp/send_donasi_notification.php';
+                $namaDisplay = $donasi['is_anonim'] ? 'Hamba Allah' : $donasi['nama_donatur'];
+                kirim_notif_donasi(
+                    $donasi['email'], 
+                    $namaDisplay, 
+                    'ditolak', 
+                    $donasi['no_donasi'], 
+                    '',
+                    '',
+                    $alasan
+                );
+                
+                $pdo->prepare("UPDATE donasi_online SET notif_email_sent = 1, notif_email_at = NOW() WHERE id = ?")->execute([$idDonasi]);
+            }
+
+            $pesan = "Donasi #{$donasi['no_donasi']} telah ditolak.";
+            $tipe  = 'success';
+        } catch (Exception $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            error_log('[Tolak Donasi Error] ' . $e->getMessage());
+            $pesan = 'Gagal menolak donasi. Silakan coba lagi.';
+            $tipe  = 'error';
+        }
     }
 }
 

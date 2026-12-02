@@ -29,7 +29,6 @@ $email     = $purpose === 'register'
 $nama      = $purpose === 'register'
     ? ($_SESSION['pending_register']['nama'] ?? '')
     : ($_SESSION['pending_forgot']['nama'] ?? '');
-$otpSimulasi = $_SESSION['otp_simulasi'] ?? null;
 
 // Jika session pendukung hilang, kembalikan ke titik awal
 if ($email === '') {
@@ -117,30 +116,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'Ahlan wa sahlan! Akun donatur Anda telah aktif. Anda dapat memantau riwayat donasi dan mengunduh kwitansi resmi di sini.',
                     ]);
                     $pdo->commit();
+
+                    // Auto-login
+                    session_regenerate_id(true);
+                    $_SESSION['last_regeneration'] = time();
+                    $_SESSION['user'] = [
+                        'id'       => $newId,
+                        'username' => $data['username'],
+                        'nama'     => $data['nama'],
+                        'role'     => 'donatur',
+                        'email'    => $data['email'],
+                    ];
+                    unset($_SESSION['pending_register']);
+
+                    header('Location: ' . base_url() . '/donatur/portal-donatur?welcome=1');
+                    exit;
                 } catch (Exception $e) {
                     $pdo->rollBack();
                     $pesan = 'Terjadi kesalahan saat membuat akun. Silakan coba lagi.';
                     $tipe  = 'error';
-                    goto render;
                 }
 
-                // Auto-login
-                $_SESSION['user'] = [
-                    'id'       => $newId,
-                    'username' => $data['username'],
-                    'nama'     => $data['nama'],
-                    'role'     => 'donatur',
-                    'email'    => $data['email'],
-                ];
-                unset($_SESSION['pending_register'], $_SESSION['otp_simulasi']);
-
-                header('Location: ' . base_url() . '/donatur/portal-donatur?welcome=1');
-                exit;
-
             } else {
-                // forgot_password — simpan otorisasi reset ke session
+                // forgot_password — simpan otorisasi reset ke session dengan timestamp expiry
+                session_regenerate_id(true);
+                $_SESSION['last_regeneration']  = time();
                 $_SESSION['otp_verified_email'] = $email;
-                unset($_SESSION['pending_forgot'], $_SESSION['otp_simulasi']);
+                $_SESSION['otp_verified_at']    = time();
+                unset($_SESSION['pending_forgot']);
 
                 header('Location: reset-password');
                 exit;
@@ -149,7 +152,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-render:
 // Label UI berdasarkan purpose
 $labelBadge  = $purpose === 'register' ? 'Verifikasi Akun Baru' : 'Verifikasi Lupa Sandi';
 $labelJudul  = $purpose === 'register' ? 'Verifikasi Email Anda' : 'Konfirmasi Identitas';

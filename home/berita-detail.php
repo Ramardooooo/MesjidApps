@@ -85,7 +85,7 @@ require_once __DIR__ . '/../layouts/public_header.php';
             <?php endif; ?>
 
             <div class="prose prose-stone max-w-none text-warm-900 text-sm sm:text-base leading-relaxed space-y-4">
-                <?= $berita['isi'] ?>
+                <?= sanitize_html($berita['isi']) ?>
             </div>
 
             <!-- Tombol Bagikan -->

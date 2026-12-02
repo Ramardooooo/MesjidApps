@@ -340,6 +340,8 @@
 
                     name="nama_lengkap"
 
+                    maxlength="100"
+
                     value="<?= e($namaDonatur) ?>"
 
                     required
@@ -455,6 +457,8 @@
 
                     name="no_hp"
 
+                    maxlength="25"
+
                     value="<?= e($noHpDonatur) ?>"
 
                     placeholder="08xxxxxxxxxx"
@@ -489,71 +493,27 @@
 
             <!-- PASSWORD -->
 
-            <div>
-
-                <label
-                    for="password_baru"
-
-                    class="
-                        block
-
-                        text-[11px]
-
-                        font-bold
-
-                        text-warm-800
-
-                        mb-1.5
-                    "
-                >
-                    Kata Sandi Baru
-
-                    <span
-                        class="
-                            font-normal
-
-                            text-warm-800/45
-                        "
-                    >
-                        (opsional)
-                    </span>
-
-                </label>
-
-
-                <input
-                    id="password_baru"
-
-                    type="password"
-
-                    name="password_baru"
-
-                    placeholder="Minimal 6 karakter"
-
-                    class="
-                        w-full
-
-                        px-3.5
-                        py-3
-
-                        rounded-xl
-
-                        bg-warm-50
-
-                        border
-                        border-antique-200
-
-                        text-xs
-
-                        outline-none
-
-                        focus:border-antique-500
-
-                        focus:ring-2
-                        focus:ring-antique-500/20
-                    "
-                >
-
+            <div class="space-y-3 pt-1 border-t border-antique-100">
+                <div>
+                    <label for="password_lama" class="block text-[11px] font-bold text-warm-800 mb-1.5">
+                        Kata Sandi Lama <span class="font-normal text-warm-800/45">(wajib jika ganti sandi)</span>
+                    </label>
+                    <input id="password_lama" type="password" name="password_lama" maxlength="100" placeholder="Masukkan kata sandi saat ini" class="w-full px-3.5 py-3 rounded-xl bg-warm-50 border border-antique-200 text-xs outline-none focus:border-antique-500 focus:ring-2 focus:ring-antique-500/20">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="password_baru" class="block text-[11px] font-bold text-warm-800 mb-1.5">
+                            Kata Sandi Baru <span class="font-normal text-warm-800/45">(min. 8 karakter)</span>
+                        </label>
+                        <input id="password_baru" type="password" name="password_baru" maxlength="100" placeholder="Minimal 8 karakter" class="w-full px-3.5 py-3 rounded-xl bg-warm-50 border border-antique-200 text-xs outline-none focus:border-antique-500 focus:ring-2 focus:ring-antique-500/20">
+                    </div>
+                    <div>
+                        <label for="password_confirm" class="block text-[11px] font-bold text-warm-800 mb-1.5">
+                            Konfirmasi Sandi Baru
+                        </label>
+                        <input id="password_confirm" type="password" name="password_confirm" maxlength="100" placeholder="Ulangi sandi baru" class="w-full px-3.5 py-3 rounded-xl bg-warm-50 border border-antique-200 text-xs outline-none focus:border-antique-500 focus:ring-2 focus:ring-antique-500/20">
+                    </div>
+                </div>
             </div>
 
 

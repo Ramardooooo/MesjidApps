@@ -88,10 +88,12 @@ function upload_foto_profil($inputName = 'foto_profil')
 
 function hapus_foto_lama($avatar)
 {
-    if (empty($avatar)) return;
-    if (strpos($avatar, 'uploads/profil/') !== 0) return;
-    $filePath = __DIR__ . '/../' . $avatar;
-    if (is_file($filePath)) {
+    if (empty($avatar) || strpos((string)$avatar, "\0") !== false) return;
+    $avatar = str_replace('\\', '/', ltrim((string)$avatar, '/'));
+    if (strpos($avatar, '..') !== false || strpos($avatar, 'uploads/profil/') !== 0) return;
+    $baseDir  = realpath(__DIR__ . '/../uploads/profil');
+    $filePath = realpath(__DIR__ . '/../' . $avatar);
+    if ($baseDir && $filePath && strpos($filePath, $baseDir . DIRECTORY_SEPARATOR) === 0 && is_file($filePath)) {
         @unlink($filePath);
     }
 }
@@ -102,15 +104,37 @@ function hapus_foto_lama($avatar)
 |--------------------------------------------------------------------------
 */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'update_profil') {
-    $nama = trim($_POST['nama_lengkap'] ?? '');
-    $noHp = trim($_POST['no_hp'] ?? '');
-    $pass = $_POST['password_baru'] ?? '';
+    $nama = mb_substr(trim($_POST['nama_lengkap'] ?? ''), 0, 100);
+    $noHp = mb_substr(trim($_POST['no_hp'] ?? ''), 0, 25);
+    $passLama = (string)($_POST['password_lama'] ?? '');
+    $pass = (string)($_POST['password_baru'] ?? '');
+    $passConfirm = (string)($_POST['password_confirm'] ?? '');
+
+    $wantsPassChange = ($passLama !== '' || $pass !== '' || $passConfirm !== '');
+    $passError = '';
+    if ($wantsPassChange) {
+        $stmtPwd = $pdo->prepare("SELECT password FROM users WHERE id = ? LIMIT 1");
+        $stmtPwd->execute([$user['id']]);
+        $currentHash = (string)($stmtPwd->fetchColumn() ?: '');
+
+        if ($passLama === '') {
+            $passError = 'Kata sandi lama wajib diisi untuk mengganti kata sandi.';
+        } elseif (!password_verify($passLama, $currentHash)) {
+            $passError = 'Kata sandi lama yang Anda masukkan salah.';
+        } elseif (strlen($pass) < 8 || strlen($pass) > 100) {
+            $passError = 'Kata sandi baru harus 8–100 karakter.';
+        } elseif ($pass === $passLama) {
+            $passError = 'Kata sandi baru tidak boleh sama dengan kata sandi lama.';
+        } elseif ($pass !== $passConfirm) {
+            $passError = 'Konfirmasi kata sandi baru tidak cocok.';
+        }
+    }
 
     if ($nama === '') {
         $pesan = 'Nama lengkap tidak boleh kosong.';
         $tipe = 'error';
-    } elseif ($pass !== '' && strlen($pass) < 6) {
-        $pesan = 'Kata sandi baru minimal 6 karakter.';
+    } elseif ($passError !== '') {
+        $pesan = $passError;
         $tipe = 'error';
     } elseif (!preg_match('/^08[0-9]{8,11}$/', $noHp)) {
         $pesan = 'Nomor HP harus diawali 08 dan minimal 10 digit (contoh: 081234567890).';
@@ -830,7 +854,7 @@ $statusText = $statusAktif ? 'text-emerald-700' : 'text-rose-700';
 
                         <div class="relative">
                             <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-xs text-stone-400"></i>
-                            <input type="text" id="cariDonasiInput" onkeyup="filterDonasiRealtime()" placeholder="Cari riwayat..." class="w-full sm:w-44 pl-8 pr-3 py-1.5 rounded-xl border border-antique-300 text-xs bg-warm-50/70 focus:bg-white focus:outline-none focus:ring-1 focus:ring-antique-500">
+                            <input type="text" id="cariDonasiInput" maxlength="100" onkeyup="filterDonasiRealtime()" placeholder="Cari riwayat..." class="w-full sm:w-44 pl-8 pr-3 py-1.5 rounded-xl border border-antique-300 text-xs bg-warm-50/70 focus:bg-white focus:outline-none focus:ring-1 focus:ring-antique-500">
                         </div>
                     </div>
                 </div>
@@ -971,7 +995,7 @@ $statusText = $statusAktif ? 'text-emerald-700' : 'text-rose-700';
             <!-- NAMA LENGKAP -->
             <div>
                 <label for="nama_lengkap" class="block text-xs font-bold text-warm-900 mb-1.5">Nama Lengkap</label>
-                <input id="nama_lengkap" type="text" name="nama_lengkap" value="<?= e($namaDonatur) ?>" required class="w-full px-4 py-3 rounded-xl bg-warm-50 border border-antique-200 text-xs text-warm-900 outline-none focus:border-antique-500 focus:ring-2 focus:ring-antique-500/20 font-medium">
+                <input id="nama_lengkap" type="text" name="nama_lengkap" maxlength="100" value="<?= e($namaDonatur) ?>" required class="w-full px-4 py-3 rounded-xl bg-warm-50 border border-antique-200 text-xs text-warm-900 outline-none focus:border-antique-500 focus:ring-2 focus:ring-antique-500/20 font-medium">
             </div>
 
             <!-- EMAIL (DISABLED) -->
@@ -983,15 +1007,31 @@ $statusText = $statusAktif ? 'text-emerald-700' : 'text-rose-700';
             <!-- WHATSAPP -->
             <div>
                 <label for="no_hp" class="block text-xs font-bold text-warm-900 mb-1.5">Nomor WhatsApp</label>
-                <input id="no_hp" type="text" name="no_hp" value="<?= e($noHpDonatur) ?>" placeholder="08xxxxxxxxxx" class="w-full px-4 py-3 rounded-xl bg-warm-50 border border-antique-200 text-xs text-warm-900 outline-none focus:border-antique-500 focus:ring-2 focus:ring-antique-500/20 font-medium">
+                <input id="no_hp" type="text" name="no_hp" maxlength="25" value="<?= e($noHpDonatur) ?>" placeholder="08xxxxxxxxxx" class="w-full px-4 py-3 rounded-xl bg-warm-50 border border-antique-200 text-xs text-warm-900 outline-none focus:border-antique-500 focus:ring-2 focus:ring-antique-500/20 font-medium">
             </div>
 
             <!-- PASSWORD BARU -->
-            <div>
-                <label for="password_baru" class="block text-xs font-bold text-warm-900 mb-1.5">
-                    Kata Sandi Baru <span class="font-normal text-warm-800/50">(Opsional, kosongkan jika tidak ingin mengubah)</span>
-                </label>
-                <input id="password_baru" type="password" name="password_baru" placeholder="Minimal 6 karakter" class="w-full px-4 py-3 rounded-xl bg-warm-50 border border-antique-200 text-xs text-warm-900 outline-none focus:border-antique-500 focus:ring-2 focus:ring-antique-500/20">
+            <div class="space-y-3 pt-2 border-t border-antique-100">
+                <div>
+                    <label for="password_lama" class="block text-xs font-bold text-warm-900 mb-1.5">
+                        Kata Sandi Lama <span class="font-normal text-warm-800/50">(Wajib diisi jika ingin mengubah kata sandi)</span>
+                    </label>
+                    <input id="password_lama" type="password" name="password_lama" maxlength="100" placeholder="Masukkan kata sandi saat ini" class="w-full px-4 py-3 rounded-xl bg-warm-50 border border-antique-200 text-xs text-warm-900 outline-none focus:border-antique-500 focus:ring-2 focus:ring-antique-500/20">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="password_baru" class="block text-xs font-bold text-warm-900 mb-1.5">
+                            Kata Sandi Baru <span class="font-normal text-warm-800/50">(Min. 8 karakter)</span>
+                        </label>
+                        <input id="password_baru" type="password" name="password_baru" maxlength="100" placeholder="Minimal 8 karakter" class="w-full px-4 py-3 rounded-xl bg-warm-50 border border-antique-200 text-xs text-warm-900 outline-none focus:border-antique-500 focus:ring-2 focus:ring-antique-500/20">
+                    </div>
+                    <div>
+                        <label for="password_confirm" class="block text-xs font-bold text-warm-900 mb-1.5">
+                            Konfirmasi Sandi Baru
+                        </label>
+                        <input id="password_confirm" type="password" name="password_confirm" maxlength="100" placeholder="Ulangi kata sandi baru" class="w-full px-4 py-3 rounded-xl bg-warm-50 border border-antique-200 text-xs text-warm-900 outline-none focus:border-antique-500 focus:ring-2 focus:ring-antique-500/20">
+                    </div>
+                </div>
             </div>
 
             <!-- BUTTONS -->

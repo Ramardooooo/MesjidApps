@@ -141,9 +141,7 @@ function upload_foto_profil($inputName = 'foto_profil')
     */
     $fileName =
         'profile_' .
-        time() .
-        '_' .
-        bin2hex(random_bytes(5)) .
+        bin2hex(random_bytes(16)) .
         '.' .
         $extension;
 
@@ -191,29 +189,22 @@ function upload_foto_profil($inputName = 'foto_profil')
 
 function hapus_foto_lama($avatar)
 {
-    if (empty($avatar)) {
+    if (empty($avatar) || strpos((string)$avatar, "\0") !== false) {
         return;
     }
 
-    /*
-    | Hanya hapus file yang berada
-    | di uploads/profil/
-    */
-    if (
-        strpos(
-            $avatar,
-            'uploads/profil/'
-        ) !== 0
-    ) {
+    $avatar = str_replace('\\', '/', ltrim((string)$avatar, '/'));
+    if (strpos($avatar, '..') !== false || strpos($avatar, 'uploads/profil/') !== 0) {
         return;
     }
 
-    $filePath =
-        __DIR__ .
-        '/../' .
-        $avatar;
+    $baseDir = realpath(__DIR__ . '/../uploads/profil');
+    $filePath = realpath(__DIR__ . '/../' . $avatar);
 
     if (
+        $baseDir &&
+        $filePath &&
+        strpos($filePath, $baseDir . DIRECTORY_SEPARATOR) === 0 &&
         is_file($filePath)
     ) {
         @unlink($filePath);
@@ -233,17 +224,51 @@ if (
 ) {
 
     $nama =
-        trim(
-            $_POST['nama_lengkap'] ?? ''
+        mb_substr(
+            trim(
+                $_POST['nama_lengkap'] ?? ''
+            ),
+            0,
+            100
         );
 
     $noHp =
-        trim(
-            $_POST['no_hp'] ?? ''
+        mb_substr(
+            trim(
+                $_POST['no_hp'] ?? ''
+            ),
+            0,
+            25
         );
 
+    $passLama =
+        (string)($_POST['password_lama'] ?? '');
+
     $pass =
-        $_POST['password_baru'] ?? '';
+        (string)($_POST['password_baru'] ?? '');
+
+    $passConfirm =
+        (string)($_POST['password_confirm'] ?? '');
+
+    $wantsPassChange = ($passLama !== '' || $pass !== '' || $passConfirm !== '');
+    $passError = '';
+    if ($wantsPassChange) {
+        $stmtPwd = $pdo->prepare("SELECT password FROM users WHERE id = ? LIMIT 1");
+        $stmtPwd->execute([$user['id']]);
+        $currentHash = (string)($stmtPwd->fetchColumn() ?: '');
+
+        if ($passLama === '') {
+            $passError = 'Kata sandi lama wajib diisi untuk mengganti kata sandi.';
+        } elseif (!password_verify($passLama, $currentHash)) {
+            $passError = 'Kata sandi lama yang Anda masukkan salah.';
+        } elseif (strlen($pass) < 8 || strlen($pass) > 100) {
+            $passError = 'Kata sandi baru harus 8–100 karakter.';
+        } elseif ($pass === $passLama) {
+            $passError = 'Kata sandi baru tidak boleh sama dengan kata sandi lama.';
+        } elseif ($pass !== $passConfirm) {
+            $passError = 'Konfirmasi kata sandi baru tidak cocok.';
+        }
+    }
 
     /*
     | Validasi nama
@@ -262,12 +287,11 @@ if (
     | Validasi password
     */
     elseif (
-        $pass !== '' &&
-        strlen($pass) < 6
+        $passError !== ''
     ) {
 
         $pesan =
-            'Kata sandi baru minimal 6 karakter.';
+            $passError;
 
         $tipe =
             'error';

@@ -89,6 +89,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($program_id <= 0) {
                 $pesan = 'Silakan pilih program tujuan donasi.';
                 $tipe = 'error';
+            } elseif (!(function() use ($pdo, $program_id) { $s = $pdo->prepare("SELECT id FROM program_donasi WHERE id = ? AND status = 'aktif' LIMIT 1"); $s->execute([$program_id]); return (bool)$s->fetch(); })()) {
+                $pesan = 'Program donasi tidak ditemukan atau sudah tidak aktif.';
+                $tipe = 'error';
             } elseif ($nominal < 10000) {
                 $pesan = 'Nominal donasi minimal Rp 10.000.';
                 $tipe = 'error';
@@ -130,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (empty($pesan)) {
             // Generate No Donasi Unik: DON-YYYYMM-XXXX
             $blnThn  = date('Ym');
-            $lastTrx = $pdo->query("SELECT no_donasi FROM donasi_online WHERE no_donasi LIKE 'DON-$blnThn-%' ORDER BY id DESC LIMIT 1")->fetch();
+            $stmtLastDon = $pdo->prepare("SELECT no_donasi FROM donasi_online WHERE no_donasi LIKE CONCAT('DON-', ?, '-%') ORDER BY id DESC LIMIT 1"); $stmtLastDon->execute([$blnThn]); $lastTrx = $stmtLastDon->fetch();
             $nextNum = $lastTrx ? str_pad((int)substr($lastTrx['no_donasi'], -4) + 1, 4, '0', STR_PAD_LEFT) : '0001';
             $noDonasi = "DON-$blnThn-$nextNum";
 
@@ -182,7 +185,8 @@ require_once __DIR__ . '/../layouts/public_header.php';
     </div>
 </div>
 
-<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+<div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
+    <?php require_once __DIR__ . '/../layouts/banner_slot.php'; render_banner_slot('banner_donasi'); ?>
     
     <?php if ($pesan): ?>
         <div class="mb-6 p-4 rounded-2xl <?= $tipe === 'error' ? 'bg-red-50 text-red-800 border border-red-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200' ?> text-xs font-medium flex items-center gap-3">
@@ -233,7 +237,7 @@ require_once __DIR__ . '/../layouts/public_header.php';
                     <input type="text" 
                            inputmode="numeric" 
                            id="nominalInput" 
-                           name="nominal" 
+                           name="nominal" maxlength="15"
                            required 
                            oninput="formatRupiahRealtime(this)"
                            placeholder="Contoh: 100.000" 
