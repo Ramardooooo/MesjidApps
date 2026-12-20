@@ -8,8 +8,8 @@ define('DB_PASS', '');
 define('DB_NAME', 'mesjid_website');
 
 // Cloudflare Turnstile Credentials
-define('TURNSTILE_SITE_KEY', '0x4AAAAAAFcTxJ1R4nVL_gYW');
-define('TURNSTILE_SECRET', '0x4AAAAAAFcTxMgMG6u4eUV812AM_eB_AOM');
+define('TURNSTILE_SITE_KEY', '');
+define('TURNSTILE_SECRET', '');
 
 try {
     $pdo = new PDO(
