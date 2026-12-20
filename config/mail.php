@@ -12,8 +12,8 @@
 
 define('MAIL_HOST',     'smtp.gmail.com');
 define('MAIL_PORT',     587);
-define('MAIL_USERNAME', 'ramaxkont1@gmail.com');
-define('MAIL_PASSWORD', 'cnflcjmnxkjjujyt');        // hapus spasi
-define('MAIL_FROM',     'ramaxkont1@gmail.com');    // FIX: sam dengan USERNAME
-define('MAIL_FROM_NAME', 'Ramardo Ganteng Pro Player');
+define('MAIL_USERNAME', '');
+define('MAIL_PASSWORD', '');        // hapus spasi
+define('MAIL_FROM',     '');    // FIX: sam dengan USERNAME
+define('MAIL_FROM_NAME', '');
 define('MAIL_SECURE',   'tls');
